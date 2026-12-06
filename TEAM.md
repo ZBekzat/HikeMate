@@ -10,7 +10,7 @@
 
 | Participant | Owned feature(s) | Responsibilities |
 |---|---|---|
-| Bekzat Zhumamurat | `features/trails/` | Trail catalogue, search, trail details, public API integration, weather composition and tests |
+| Bekzat Zhumamurat | `features/trails/` | Trail catalogue, Overpass API integration, debounced trail search, trail details, Open-Meteo weather composition and tests |
 | Azamat Aidarkhan | `features/trips/`, `features/account/` | Trip CRUD, trip screens, login/logout, profile, settings and tests |
 
 ### Shared responsibilities
@@ -19,14 +19,36 @@ Both participants are responsible for reviewing the full application architectur
 
 ## API endpoints
 
-- **Weather API provider:** Open-Meteo.
-- **Geocoding base URL:** `https://geocoding-api.open-meteo.com/v1`
-- **Forecast base URL:** `https://api.open-meteo.com/v1`
-- **CRUD backend:** MockAPI.io.
-- **MockAPI project base URL:** TODO — insert the project-specific URL after creating the resource.
-- **CRUD resource:** `/trips`
+### Public trail catalogue
 
-The API contracts and base URLs must be verified before the real repositories are wired. Do not commit API secrets or private tokens.
+- **Provider:** OpenStreetMap Overpass API.
+- **Interpreter endpoint:** `https://overpass-api.de/api/interpreter`.
+- **Query:** Overpass QL relation search using `route=hiking`, optional route-name matching, a bounded map region and `out geom`.
+- **Search behavior:** debounce text input and send a new server-side query; do not download the whole catalogue and filter locally.
+- **Usage:** keep requests bounded, cache results and identify the application with an appropriate User-Agent where the client permits it.
+
+### Weather
+
+- **Provider:** Open-Meteo Forecast API.
+- **Forecast base URL:** `https://api.open-meteo.com/v1`.
+- **Forecast endpoint:** `/forecast`.
+- **Inputs:** latitude and longitude from the selected trail.
+- Weather is optional supplementary information; a weather API failure must not prevent trail browsing.
+
+### Personal trip CRUD
+
+- **Provider:** MockAPI.io.
+- **Project base URL:** TODO — insert the project-specific URL after creating the resource.
+- **Resource:** `/trips`.
+
+The MockAPI project-specific base URL and the exact request/response contracts must be verified before the real repositories are wired. Do not commit API secrets or private tokens.
+
+## Data model summary
+
+- **Trail:** OSM element ID/type, name, coordinates, route geometry, nullable distance/elevation/difficulty/network fields and nullable weather summary.
+- **Trip:** ID, trail ID, date, status, nullable notes and nullable server timestamp.
+- **WeatherSummary:** nullable temperature, precipitation probability, wind speed and weather code.
+- **Join:** Trip Details composes a Trip with its Trail by `trailId`; the join has a unit test.
 
 ## Architecture and rules
 
@@ -43,9 +65,9 @@ The API contracts and base URLs must be verified before the real repositories ar
 
 ## Defence ownership
 
-- **Bekzat:** demonstrate and make offline code changes in Trails; explain public API, weather composition, cache and related tests.
+- **Bekzat:** demonstrate and make offline code changes in Trails; explain Overpass QL search, OpenStreetMap mapping, weather composition, cache and related tests.
 - **Azamat:** demonstrate and make offline code changes in Trips and Account; explain CRUD, auth gate, storage and related tests.
-- Both participants must review the other's feature and be ready to explain at least one design decision from the partner's area.
+- Both participants must review the other's feature and be ready to explain at least one design decision in the partner's area.
 
 ## Release responsibilities
 
@@ -55,5 +77,6 @@ Both participants verify the release build, signed APK, version metadata, change
 
 - [ ] Instructor approval of `PROPOSAL.md`.
 - [ ] Create the MockAPI project and add its project-specific base URL above.
-- [ ] Verify the Open-Meteo API request/response contract used by the app.
+- [ ] Verify the selected Overpass instance and the exact Overpass QL request/response contract.
+- [ ] Verify the Open-Meteo forecast request/response contract.
 - [ ] Confirm both participants' Git commit author names and emails.
