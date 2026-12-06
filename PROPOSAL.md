@@ -2,13 +2,13 @@
 
 ## 1. User and product sentence
 
-HikeMate is a hiking planner for people who want to discover hiking trails, understand basic route conditions, and organize their own trips. A user can find a trail, review its distance, elevation and difficulty, check weather information for its location, and save a planned trip.
+HikeMate is a hiking planner for people who want to discover hiking trails, understand basic route conditions, and organize their own trips. A user can search for hiking routes, review route geometry and available trail details, check weather at the route location, and save a planned trip.
 
 ## 2. Features and owners
 
 | Feature folder | Scope | Owner |
 |---|---|---|
-| `lib/features/trails/` | Trail catalogue, API search, trail details, weather information | Bekzat Zhumamurat |
+| `lib/features/trails/` | Trail catalogue from OpenStreetMap, debounced server-side search, trail details, weather information | Bekzat Zhumamurat |
 | `lib/features/trips/` | Personal trips: create, read, update and delete; trip details and status | Azamat Aidarkhan |
 | `lib/features/account/` | Login/logout flow, profile, settings and About screen | Azamat Aidarkhan |
 
@@ -18,7 +18,7 @@ Shared code under `lib/core/`, app integration, release work and documentation w
 
 1. **Login** — sign-in form; loading, validation and error states.
 2. **Trails** — searchable trail catalogue; loading, error, empty, data and stale-cache states.
-3. **Trail Details** — selected trail's location, distance, elevation, difficulty and weather; loading and error states for weather.
+3. **Trail Details** — selected trail's location, route geometry, available distance/elevation/difficulty and weather; loading and error states for weather.
 4. **My Trips** — user's saved trips; loading, error, empty and data states.
 5. **Create Trip** — form to select a trail, date, status and notes; field-level validation and in-flight state.
 6. **Edit Trip** — edit an existing trip with prefilled values and validation.
@@ -32,10 +32,12 @@ All screens will be reachable through the app navigation. The first-launch path 
 
 ### Public catalogue API
 
-- **Open-Meteo Geocoding API** will be evaluated for place search and coordinates.
-- **Open-Meteo Forecast API** will provide weather information using trail coordinates.
-- Trail catalogue entries will be curated application data with stable IDs and coordinates, enriched with weather data. This avoids depending on an unverified hiking-trails API.
-- Base URL and endpoint details will be recorded in `TEAM.md` after the API contract is verified.
+- **OpenStreetMap Overpass API** will provide the trail catalogue. The app will query hiking route relations using the `route=hiking` tag and request geometry for the selected map region.
+- **Overpass endpoint:** `https://overpass-api.de/api/interpreter`.
+- Search-as-you-type will use a debounce and send a new Overpass QL query that searches the route `name` tag within the selected region. It will not fetch the whole catalogue and filter it locally.
+- The app will request only a bounded region, cache successful catalogue responses in a local JSON file, and show a stale-data banner when the cached catalogue is used offline.
+- OpenStreetMap route metadata may be incomplete. The app will calculate route length from returned geometry where possible; elevation gain and difficulty will be optional when source tags are missing.
+- **Open-Meteo Forecast API** will provide weather information using route coordinates. Weather is supplementary and does not replace the public trail catalogue API.
 
 ### CRUD backend
 
@@ -46,16 +48,20 @@ All screens will be reachable through the app navigation. The first-launch path 
 ### Models
 
 **Trail**
-- `id: String`
+- `id: String` — OpenStreetMap element type and ID.
 - `name: String`
-- `description: String`
 - `latitude: double`
 - `longitude: double`
-- `distanceKm: double`
-- `elevationGainM: int`
-- `difficulty: String`
-- `region: String`
+- `geometry: List<GeoPoint>` — nested route coordinates.
+- `distanceKm: double?` — nullable when geometry is insufficient.
+- `elevationGainM: double?` — nullable when elevation data is unavailable.
+- `difficulty: String?` — nullable when the source has no difficulty tag.
+- `network: String?` — nullable OSM hiking network classification.
 - `weather: WeatherSummary?` — nullable composed weather data.
+
+**GeoPoint**
+- `latitude: double`
+- `longitude: double`
 
 **Trip**
 - `id: String`
@@ -87,8 +93,9 @@ See `TEAM.md` for owners, responsibilities, collaboration rules and defence area
 
 ## 7. Risks and fallbacks
 
-1. **Public API availability or rate limits.** Keep a small, versioned local trail catalogue as the source for trail facts; use Open-Meteo for weather enrichment. If weather is unavailable, show a clear unavailable state and preserve trail browsing.
-2. **MockAPI configuration or network failure.** Keep deterministic FakeTripRepository for all screens and tests. Document the real backend base URL in `TEAM.md`; show an explicit offline/error state and retry action when the service cannot be reached.
+1. **Overpass availability, response time or rate limits.** Query only the selected region, debounce searches, avoid repeated requests, cache successful responses and use the last cached catalogue with a stale banner offline. For first launch in fake mode, provide deterministic fake routes.
+2. **Incomplete OpenStreetMap route tags or geometry.** Treat difficulty and elevation as nullable, derive distance only when geometry is usable, and explain unavailable details rather than inventing values.
+3. **MockAPI configuration or network failure.** Keep deterministic FakeTripRepository for all screens and tests. Document the real backend base URL in `TEAM.md`; show an explicit offline/error state and retry action when the service cannot be reached.
 
 ## 8. Scope agreement
 
