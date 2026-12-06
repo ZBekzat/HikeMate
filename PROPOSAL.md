@@ -100,3 +100,8 @@ See `TEAM.md` for owners, responsibilities, collaboration rules and defence area
 ## 8. Scope agreement
 
 This proposal is a scope contract after instructor approval. Any change after week 13 will be agreed in writing here before implementation.
+
+## 9. Approval record
+
+- **Status:** Approved by the course instructor (confirmation reported by the project team).
+- **Approval date:** 6 December 2026.
