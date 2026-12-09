@@ -1,122 +1,251 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'core/storage/secure_store.dart';
+import 'core/theme/theme_model.dart';
+import 'features/account/data/auth_token_store.dart';
+import 'features/account/data/fake_auth_repository.dart';
+import 'features/account/state/auth_model.dart';
+import 'features/account/screens/account_screens.dart';
+import 'features/trails/data/fake_trail_repository.dart';
+import 'features/trails/state/trails_model.dart';
+import 'features/trails/screens/trails_screen.dart';
+import 'features/trips/data/fake_trip_repository.dart';
+import 'features/trips/data/trip_detail_repository.dart';
+import 'features/trips/state/trips_model.dart';
+import 'features/trips/screens/trips_screen.dart';
 
 void main() {
-  runApp(const MyApp());
+  final AuthTokenStore store = SecureAuthTokenStore(SecureStore());
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider(
+          create: (_) => AuthModel(FakeAuthRepository(store))..restore(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => TrailsModel(FakeTrailRepository())..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => TripsModel(FakeTripRepository())..load(),
+        ),
+        Provider(
+          create: (context) => TripDetailRepository(
+            context.read<TripsModel>().repository,
+            context.read<TrailsModel>().repository,
+          ),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ThemeModel(PreferencesThemeSettings())..load(),
+        ),
+      ],
+      child: const HikeMateApp(),
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  // This widget is the root of your application.
+class HikeMateApp extends StatelessWidget {
+  const HikeMateApp({super.key});
+  static const forest = Color(0xFF173F35);
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
+  Widget build(BuildContext context) => Consumer<ThemeModel>(
+    builder: (context, model, _) => MaterialApp(
+      title: 'HikeMate',
+      debugShowCheckedModeBanner: false,
+      themeMode: model.dark ? ThemeMode.dark : ThemeMode.light,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
-  }
-}
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: forest,
+          surface: const Color(0xFFF7F7F0),
+        ),
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF7F7F0),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: forest,
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
       ),
-    );
+      home: const AuthGate(),
+    ),
+  );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+  @override
+  Widget build(BuildContext context) => Consumer<AuthModel>(
+    builder: (context, auth, _) {
+      if (auth.loading) {
+        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      }
+      return auth.user == null ? const LoginScreen() : const HomeShell();
+    },
+  );
+}
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final form = GlobalKey<FormState>();
+  final email = TextEditingController(text: 'hiker@example.com');
+  final password = TextEditingController(text: 'hike123');
+  bool visible = false;
+  @override
+  void dispose() {
+    email.dispose();
+    password.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 430),
+            child: Form(
+              key: form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(
+                    Icons.terrain,
+                    size: 54,
+                    color: HikeMateApp.forest,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'HikeMate',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineLarge
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    'Plan your next day in the mountains.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 32),
+                  TextFormField(
+                    controller: email,
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      border: OutlineInputBorder(),
+                      prefixIcon: Icon(Icons.email_outlined),
+                    ),
+                    validator: (v) => v != null && v.contains('@')
+                        ? null
+                        : 'Enter a valid email.',
+                  ),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: password,
+                    obscureText: !visible,
+                    decoration: InputDecoration(
+                      labelText: 'Password',
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.lock_outline),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => visible = !visible),
+                        icon: Icon(
+                          visible ? Icons.visibility_off : Icons.visibility,
+                        ),
+                      ),
+                    ),
+                    validator: (v) => v != null && v.length >= 6
+                        ? null
+                        : 'Use at least 6 characters.',
+                  ),
+                  const SizedBox(height: 18),
+                  Consumer<AuthModel>(
+                    builder: (context, auth, _) => Column(
+                      children: [
+                        if (auth.error != null)
+                          Text(
+                            auth.error ?? 'Sign in failed.',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: auth.submitting
+                                ? null
+                                : () {
+                                    if (form.currentState?.validate() ??
+                                        false) {
+                                      auth.login(email.text, password.text);
+                                    }
+                                  },
+                            child: auth.submitting
+                                ? const CircularProgressIndicator()
+                                : const Text('Sign in'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Demo access: hiker@example.com · hike123',
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class HomeShell extends StatefulWidget {
+  const HomeShell({super.key});
+  @override
+  State<HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<HomeShell> {
+  int index = 0;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: IndexedStack(
+      index: index,
+      children: const [TrailsScreen(), MyTripsScreen(), ProfileScreen()],
+    ),
+    bottomNavigationBar: NavigationBar(
+      selectedIndex: index,
+      onDestinationSelected: (value) => setState(() => index = value),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.explore_outlined),
+          label: 'Trails',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.backpack_outlined),
+          label: 'My Trips',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          label: 'Profile',
+        ),
+      ],
+    ),
+  );
 }
