@@ -4,7 +4,7 @@ HikeMate helps hikers discover Almaty mountain destinations and plan personal tr
 
 ## Features and screens
 
-- **Trails:** OpenStreetMap Overpass hiking relations and named path segments, debounced server-side search, interactive OSM maps with separate route segments, and nine curated Almaty destination anchors.
+- **Trails:** OpenStreetMap Overpass hiking relations and named path segments, debounced server-side search, interactive OSM maps with separate route segments, nine curated Almaty destination anchors, and optional Open-Meteo current/hourly/daily forecasts.
 - **Trips:** selectable in-memory or MockAPI create, read, edit, status changes and confirmed deletion, with each trip joined to its trail for details.
 - **Account:** sign-in gate, profile, sign-out and theme/settings information.
 
@@ -43,7 +43,11 @@ Run MockAPI Trips mode with:
 flutter run --dart-define=USE_FAKES=false
 ```
 
-Mixed mode uses MockAPI `https://6b190268024dcaf4a4c1b699.mockapi.io/trips` for Trips and OpenStreetMap Overpass `https://overpass-api.de/api/interpreter` for Trails. Authentication remains fake. Override hosts with `--dart-define=TRIPS_API_HOST=your-host.mockapi.io` or `--dart-define=OVERPASS_HOST=overpass-api.de` when needed.
+Mixed mode uses MockAPI `https://6b190268024dcaf4a4c1b699.mockapi.io/trips` for Trips and OpenStreetMap Overpass `https://overpass-api.de/api/interpreter` for Trails. Authentication remains fake. Override hosts with `--dart-define=TRIPS_API_HOST=your-host.mockapi.io` or `--dart-define=OVERPASS_HOST=overpass-api.de`; live weather uses `WEATHER_API_HOST=api.open-meteo.com`.
+
+### Weather
+
+Weather uses the shared ApiClient and injected WeatherRepository. Current fields include temperature, apparent temperature, humidity, precipitation, WMO code and wind. Hourly fields include temperature, precipitation probability/amount, WMO code, wind, gust and snowfall. Daily fields include min/max temperature, precipitation probability, wind and sunrise/sunset. Requests use Celsius, km/h, mm, automatic timezone and a three-day range. Fake mode returns clearly labelled demo values without network requests; mixed mode queries https://api.open-meteo.com/v1/forecast. Forecasts represent the selected point, not the full route, every altitude, or an avalanche/safety report. Attribution: [Open-Meteo](https://open-meteo.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); see the [API documentation](https://open-meteo.com/en/docs) and [terms](https://open-meteo.com/en/terms).
 
 ## Tests and analysis
 
@@ -54,10 +58,10 @@ flutter test
 & 'C:\Program Files\Git\bin\bash.exe' tool/check_layers.sh
 ```
 
-The test suite covers the offline catalogue, account and trip behavior, and MockAPI repository behavior. MockAPI repository tests use an injected HTTP mock and make no network requests.
+The test suite covers the offline catalogue, account and trip behavior, and MockAPI repository behavior. MockAPI and Open-Meteo repository tests use injected HTTP mocks and make no network requests.
 
 ## Current status and limitations
 
-Fake mode (`USE_FAKES=true`) works offline with curated destination anchors and in-memory trip CRUD. Mixed mode (`USE_FAKES=false`) requires network access for MockAPI Trips and Overpass Trails. Overpass searches the bounded Almaty box `(42.95,76.80,43.25,77.25)` with a 700 ms client debounce and a 50-object output limit. Relation member ways are rendered as separate segments; named highway ways are shown as mapped path segments, not necessarily complete routes. Some curated destinations have no matching OSM geometry. The app stores the demo auth token through platform secure storage; tests use in-memory token storage. OSM tiles use the standard HTTPS tile endpoint without no-cache headers or prefetching and display visible attribution; see the About screen for the copyright page and ODbL. Weather is not connected. Existing MockAPI records with unrecognized Faker.js statuses are normalized to `Planned` by the current Trip model. No release APK or signed release is included.
+Fake mode (`USE_FAKES=true`) works offline with curated destination anchors and in-memory trip CRUD. Mixed mode (`USE_FAKES=false`) requires network access for MockAPI Trips and Overpass Trails. Overpass searches the bounded Almaty box `(42.95,76.80,43.25,77.25)` with a 700 ms client debounce and a 50-object output limit. Relation member ways are rendered as separate segments; named highway ways are shown as mapped path segments, not necessarily complete routes. Some curated destinations have no matching OSM geometry. The app stores the demo auth token through platform secure storage; tests use in-memory token storage. OSM tiles use the standard HTTPS tile endpoint without no-cache headers or prefetching and display visible attribution; see the About screen for the copyright page and ODbL. Weather uses Open-Meteo for current, hourly and three-day point forecasts in mixed mode; fake mode uses labelled demo values and stays offline. See the Weather section below for attribution and limitations. Existing MockAPI records with unrecognized Faker.js statuses are normalized to `Planned` by the current Trip model. No release APK or signed release is included.
 
 See [architecture decisions](docs/decisions.md).

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/env.dart';
 import '../../../core/theme/theme_model.dart';
@@ -69,7 +70,7 @@ class SettingsScreen extends StatelessWidget {
         ListTile(
           title: const Text('Environment'),
           subtitle: Text(
-            '${Env.environment} · ${Env.useFakes ? 'Fake mode' : 'Mixed mode: MockAPI Trips, fake Trails and Account'}',
+            '${Env.environment} · ${Env.useFakes ? 'Fake mode' : 'Mixed mode: MockAPI Trips, Overpass Trails and Open-Meteo weather; fake Account'}',
           ),
         ),
         ListTile(
@@ -77,6 +78,17 @@ class SettingsScreen extends StatelessWidget {
           subtitle: Text(
             'Overpass: ${Env.overpassHost}\nWeather: ${Env.openMeteoHost}\nTrips: ${Env.tripsHost}',
           ),
+        ),
+        ListTile(
+          title: const Text('Weather mode'),
+          subtitle: Text(Env.useFakes ? 'Demo (not live)' : 'Live Open-Meteo'),
+        ),
+        ListTile(
+          title: const Text('Open-Meteo attribution'),
+          subtitle: const Text(
+            'Weather data by Open-Meteo.com\nCreative Commons Attribution 4.0 International (CC BY 4.0)\nhttps://creativecommons.org/licenses/by/4.0/',
+          ),
+          onTap: () => launchUrl(Uri.parse('https://open-meteo.com/')),
         ),
         const ListTile(
           title: Text('Attributions'),

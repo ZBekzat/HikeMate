@@ -157,12 +157,30 @@ class ApiClient {
       case 429:
         throw const RateLimitException();
       case >= 400 && < 500:
-        throw ValidationException('Request rejected (${response.statusCode}).');
+        throw ValidationException(
+          'Request rejected (${response.statusCode})${_apiReason(response.body)}.',
+        );
       case >= 500:
         throw ServerException(response.statusCode);
       default:
         throw const BadResponseException();
     }
+  }
+
+  String _apiReason(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map) {
+        final reason =
+            decoded['reason'] ?? decoded['message'] ?? decoded['error'];
+        if (reason is String && reason.trim().isNotEmpty) {
+          return ': ${reason.trim()}';
+        }
+      }
+    } on FormatException {
+      // Keep the status message when an error body is not valid JSON.
+    }
+    return '';
   }
 
   dynamic _decode(http.Response response) {

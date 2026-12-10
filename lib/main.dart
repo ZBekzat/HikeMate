@@ -13,6 +13,9 @@ import 'features/account/screens/account_screens.dart';
 import 'features/trails/data/fake_trail_repository.dart';
 import 'features/trails/data/overpass_trail_repository.dart';
 import 'features/trails/data/trail_repository.dart';
+import 'features/trails/data/weather_repository.dart';
+import 'features/trails/data/fake_weather_repository.dart';
+import 'features/trails/data/open_meteo_weather_repository.dart';
 import 'features/trails/state/trails_model.dart';
 import 'features/trails/screens/trails_screen.dart';
 import 'features/trips/data/fake_trip_repository.dart';
@@ -44,6 +47,16 @@ void main() {
             timeout: const Duration(seconds: 30),
           ),
         );
+  final WeatherRepository weatherRepository = Env.useFakes
+      ? const FakeWeatherRepository()
+      : OpenMeteoWeatherRepository(
+          ApiClient(
+            createHttpClient(),
+            host: Env.openMeteoHost,
+            secureStore: secureStore,
+            timeout: const Duration(seconds: 15),
+          ),
+        );
   runApp(
     MultiProvider(
       providers: [
@@ -53,6 +66,7 @@ void main() {
         ChangeNotifierProvider(
           create: (_) => TrailsModel(trailsRepository)..load(),
         ),
+        Provider<WeatherRepository>.value(value: weatherRepository),
         ChangeNotifierProvider(
           create: (_) => TripsModel(tripsRepository)..load(),
         ),

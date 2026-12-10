@@ -22,7 +22,7 @@ Distance and ascent are included only for published, specific route variants. Th
 - Kumbel Peak: about 28 km return and 1,987 m ascent for a long route from Ak-Bulak via Kok-Zhailau and Three Brothers.
 - Big Almaty Lake has no route distance/ascent in the catalogue because sources describe different road access and trailheads. Other destinations omit route measurements when no sufficiently specific route figure is used.
 
-Landmark elevations (for example, peak summit elevation, lake elevation, or waterfall height) appear only in destination descriptions. They are not stored as elevation gain. Weather is null for every catalogue item because live weather is not connected.
+Landmark elevations (for example, peak summit elevation, lake elevation, or waterfall height) appear only in destination descriptions. They are not stored as elevation gain. The legacy nullable `Trail.weather` summary remains empty; the detail view loads a separate Open-Meteo point forecast using the selected Trail's coordinates. See [weather sources and limitations](weather_sources.md).
 
 ## Live OpenStreetMap data
 

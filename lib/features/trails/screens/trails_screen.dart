@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/env.dart';
 import '../../../core/widgets/common_views.dart';
 import '../../trips/screens/trips_screen.dart';
 import '../../trips/state/trips_model.dart';
 import '../models/trail.dart';
+import '../models/weather_forecast.dart';
+import '../data/weather_repository.dart';
+import '../state/trail_weather_model.dart';
 import '../state/trails_model.dart';
 
 const _forest = Color(0xFF173F35);
@@ -251,24 +255,11 @@ class TrailDetailsScreen extends StatelessWidget {
               ),
             ),
           ),
-        if (trail.weather == null)
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.cloud_off_outlined),
-              title: Text('Weather not loaded'),
-              subtitle: Text('No current weather data is available.'),
-            ),
-          )
-        else
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.wb_sunny_outlined),
-              title: Text(
-                '${trail.weather?.temperatureC?.round() ?? '—'}°C · ${trail.weather?.precipitationProbability ?? '—'}% precipitation',
-              ),
-              subtitle: Text('Wind ${trail.weather?.windSpeedKmh ?? '—'} km/h'),
-            ),
-          ),
+        ChangeNotifierProvider(
+          create: (context) =>
+              TrailWeatherModel(context.read<WeatherRepository>())..load(trail),
+          child: const TrailWeatherSection(),
+        ),
         FilledButton.icon(
           onPressed: context.watch<TripsModel>().saving
               ? null
@@ -287,6 +278,177 @@ class TrailDetailsScreen extends StatelessWidget {
 }
 
 /// Interactive OSM tile map with only source-provided route segments.
+class TrailWeatherSection extends StatelessWidget {
+  const TrailWeatherSection({super.key});
+  @override
+  Widget build(BuildContext context) => Consumer<TrailWeatherModel>(
+    builder: (context, model, _) {
+      final f = model.forecast;
+      final w = f?.current;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Weather forecast',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Refresh weather',
+                onPressed: model.loading ? null : model.refresh,
+                icon: const Icon(Icons.refresh),
+              ),
+            ],
+          ),
+          if (model.loading && f == null) const LinearProgressIndicator(),
+          if (model.error != null)
+            Card(
+              child: ListTile(
+                title: const Text('Weather unavailable'),
+                subtitle: Text(model.error!),
+                trailing: TextButton(
+                  onPressed: model.retry,
+                  child: const Text('Retry'),
+                ),
+              ),
+            ),
+          if (f == null && !model.loading && model.error == null)
+            const Text('Live weather requires mixed mode.'),
+          if (f?.isDemo == true) const Text('Demo forecast — not live data'),
+          if (w != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          WeatherCode.icon(w.weatherCode, isDay: w.isDay),
+                          size: 36,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(WeatherCode.description(w.weatherCode)),
+                        ),
+                        Text(
+                          '${w.temperatureC?.round() ?? '—'}°C',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 14,
+                      runSpacing: 8,
+                      children: [
+                        Text(
+                          'Feels like ${w.apparentTemperatureC?.round() ?? '—'}°C',
+                        ),
+                        Text('Humidity ${w.relativeHumidity ?? '—'}%'),
+                        Text('Precipitation ${w.precipitationMm ?? '—'} mm'),
+                        Text('Wind ${w.windSpeedKmh ?? '—'} km/h'),
+                        Text('Gusts ${w.windGustsKmh ?? '—'} km/h'),
+                        Text('Direction ${w.windDirectionDegrees ?? '—'}°'),
+                      ],
+                    ),
+                    Text(
+                      'Updated ${w.time?.toLocal().toString().substring(0, 16) ?? f!.retrievedAt.toLocal().toString().substring(0, 16)}',
+                    ),
+                    if (f!.elevationM != null)
+                      Text('API elevation: ${f.elevationM!.round()} m'),
+                  ],
+                ),
+              ),
+            ),
+          if (f != null && f.hourly.isNotEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Next hours',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    ...f.hourly
+                        .where(
+                          (h) =>
+                              h.time == null || h.time!.isAfter(DateTime.now()),
+                        )
+                        .take(8)
+                        .map(
+                          (h) => ListTile(
+                            dense: true,
+                            leading: Icon(WeatherCode.icon(h.weatherCode)),
+                            title: Text(
+                              h.time?.toLocal().toString().substring(0, 16) ??
+                                  'Forecast hour',
+                            ),
+                            trailing: Text(
+                              '${h.temperatureC?.round() ?? '—'}° · ${h.precipitationProbability ?? '—'}%',
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+          if (f != null && f.daily.isNotEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Three-day forecast',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    ...f.daily
+                        .take(3)
+                        .map(
+                          (d) => ListTile(
+                            dense: true,
+                            leading: Icon(WeatherCode.icon(d.weatherCode)),
+                            title: Text(
+                              d.date?.toLocal().toString().substring(0, 10) ??
+                                  'Forecast day',
+                            ),
+                            subtitle: Text(
+                              WeatherCode.description(d.weatherCode),
+                            ),
+                            trailing: Text(
+                              '${d.temperatureMinC?.round() ?? '—'}° / ${d.temperatureMaxC?.round() ?? '—'}°\n${d.precipitationProbabilityMax ?? '—'}% · ${d.windSpeedMaxKmh?.round() ?? '—'} km/h',
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+          if (f != null)
+            const Text(
+              'Forecast is for this location. Conditions may vary with elevation and along the route.',
+            ),
+          TextButton.icon(
+            onPressed: () => launchUrl(Uri.parse('https://open-meteo.com/')),
+            icon: const Icon(Icons.open_in_new),
+            label: const Text('Weather data by Open-Meteo.com'),
+          ),
+          const Text(
+            'Creative Commons Attribution 4.0 International (CC BY 4.0)',
+          ),
+        ],
+      );
+    },
+  );
+}
+
 class TrailMapView extends StatelessWidget {
   static const tileUrlTemplate =
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';

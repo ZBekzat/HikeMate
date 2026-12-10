@@ -8,6 +8,8 @@ import 'package:hike_mate/features/account/data/auth_token_store.dart';
 import 'package:hike_mate/features/account/data/fake_auth_repository.dart';
 import 'package:hike_mate/features/account/state/auth_model.dart';
 import 'package:hike_mate/features/trails/data/fake_trail_repository.dart';
+import 'package:hike_mate/features/trails/data/fake_weather_repository.dart';
+import 'package:hike_mate/features/trails/data/weather_repository.dart';
 import 'package:hike_mate/features/trails/data/trail_repository.dart';
 import 'package:hike_mate/features/trails/models/trail.dart';
 import 'package:hike_mate/features/trails/screens/trails_screen.dart';
@@ -136,6 +138,9 @@ void main() {
     await tester.pumpWidget(
       MultiProvider(
         providers: [
+          Provider<WeatherRepository>.value(
+            value: const FakeWeatherRepository(),
+          ),
           ChangeNotifierProvider.value(value: auth),
           ChangeNotifierProvider(
             create: (_) => TripsModel(FakeTripRepository(initial: []))..load(),
@@ -162,6 +167,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(MarkerLayer), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Demo forecast — not live data'),
+      120,
+    );
+    expect(find.text('Demo forecast — not live data'), findsOneWidget);
+    expect(find.text('Weather data by Open-Meteo.com'), findsOneWidget);
+    expect(
+      find.textContaining('Forecast is for this location.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(

@@ -36,6 +36,9 @@ Both participants are responsible for reviewing the full application architectur
 - **Forecast base URL:** `https://api.open-meteo.com/v1`.
 - **Forecast endpoint:** `/forecast`.
 - **Inputs:** latitude and longitude from the selected trail.
+- **Request:** GET /v1/forecast using the shared ApiClient, with current/hourly/daily WMO and weather variables, a three-day horizon, auto timezone, Celsius, km/h and mm.
+- **Mode:** FakeWeatherRepository in fake mode (offline, demo-labelled); OpenMeteoWeatherRepository in mixed mode.
+- **Owner:** Bekzat Zhumamurat owns the weather repository, parsing, state/cache, UI integration and tests. Weather errors do not block Trails or Trips.
 - Weather is optional supplementary information; a weather API failure must not prevent trail browsing.
 
 ### Personal trip CRUD
