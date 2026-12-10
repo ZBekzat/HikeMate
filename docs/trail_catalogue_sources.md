@@ -1,6 +1,6 @@
 # Almaty destination catalogue sources
 
-The fake-backed Trails feature contains nine curated destination pins. Coordinates match the destination values specified for this catalogue. Each item is a point of interest, not a claim that a particular trail starts at that point. No GPX or route geometry is bundled; the app labels each item as a location pin until a verified track is available.
+The Trails feature contains nine curated destination pins. Coordinates match the destination values specified for this catalogue. Each item is a point of interest, not a claim that a particular trail starts at that point. No GPX or route geometry is bundled with the pins; the app labels each item as a location pin until a mapped track is found.
 
 ## Source references
 
@@ -23,3 +23,13 @@ Distance and ascent are included only for published, specific route variants. Th
 - Big Almaty Lake has no route distance/ascent in the catalogue because sources describe different road access and trailheads. Other destinations omit route measurements when no sufficiently specific route figure is used.
 
 Landmark elevations (for example, peak summit elevation, lake elevation, or waterfall height) appear only in destination descriptions. They are not stored as elevation gain. Weather is null for every catalogue item because live weather is not connected.
+
+## Live OpenStreetMap data
+
+Mixed mode posts URL-encoded Overpass QL to `https://overpass-api.de/api/interpreter`. It searches the bounded Almaty box `(42.95,76.80,43.25,77.25)` for named route relations tagged `route=hiking` or `route=foot` and named ways tagged `highway=path`, `footway`, `track`, or `steps`. Search terms are sent to the server across `name`, `name:ru`, `name:kk`, and `alt_name`; requests are debounced in the client and capped at 50 output elements. Curated pins supplement results and remain available without matching geometry.
+
+Overpass way geometry becomes one polyline segment. Relation member ways become separate segments in member order; a member with role `backward` is reversed, and disconnected members are never connected with a fabricated line. Route relations and individual named path segments are separate categories. A way segment does not imply a complete hiking itinerary. Missing route geometry does not remove a curated destination marker.
+
+References for tagging and service behavior: [OSM Hiking](https://wiki.openstreetmap.org/wiki/Hiking), [route relations](https://wiki.openstreetmap.org/wiki/Relation:route), [Overpass by Example](https://wiki.openstreetmap.org/wiki/Overpass_API/Overpass_by_Example), and [Overpass QL output and bounding boxes](https://wiki.openstreetmap.org/wiki/Overpass_API/Overpass_QL).
+
+The detail map requests only viewed tiles from `https://tile.openstreetmap.org/{z}/{x}/{y}.png`; it does not prefetch or send cache-bypass headers. Attribution is displayed on the map and the About screen links to the [OSM copyright and ODbL information](https://www.openstreetmap.org/copyright). Tile requests must comply with the [OSMF tile usage policy](https://operations.osmfoundation.org/policies/tiles/).

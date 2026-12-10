@@ -24,6 +24,17 @@ class PendingTrailRepository implements TrailRepository {
   Future<WeatherSummary?> getWeather(String trailId) async => null;
 }
 
+class QueryControlledTrailRepository implements TrailRepository {
+  final requests = <String, Completer<List<Trail>>>{};
+  @override
+  Future<List<Trail>> getTrails({String query = ''}) =>
+      requests.putIfAbsent(query, Completer<List<Trail>>.new).future;
+  @override
+  Future<Trail?> getTrailById(String id) async => null;
+  @override
+  Future<WeatherSummary?> getWeather(String trailId) async => null;
+}
+
 class BlockingAuthTokenStore implements AuthTokenStore {
   final Completer<String?> token = Completer<String?>();
   @override
@@ -61,6 +72,29 @@ void main() {
       await pending;
       expect(model.loading, isFalse);
     });
+    test(
+      'new debounced search response cannot be overwritten by an old response',
+      () async {
+        final repository = QueryControlledTrailRepository();
+        final model = TrailsModel(repository, searchDebounce: Duration.zero);
+
+        model.search('older');
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        model.search('newer');
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        final newerTrail = FakeTrailRepository.destinations.last;
+        repository.requests['newer']!.complete([newerTrail]);
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        repository.requests['older']!.complete(
+          FakeTrailRepository.destinations,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+
+        expect(model.trails, [newerTrail]);
+        expect(model.loading, isFalse);
+        model.dispose();
+      },
+    );
     test('model exposes repository error', () async {
       final model = TrailsModel(
         FakeTrailRepository(failure: Exception('offline')),

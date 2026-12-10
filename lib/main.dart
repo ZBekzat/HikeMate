@@ -11,6 +11,8 @@ import 'features/account/data/fake_auth_repository.dart';
 import 'features/account/state/auth_model.dart';
 import 'features/account/screens/account_screens.dart';
 import 'features/trails/data/fake_trail_repository.dart';
+import 'features/trails/data/overpass_trail_repository.dart';
+import 'features/trails/data/trail_repository.dart';
 import 'features/trails/state/trails_model.dart';
 import 'features/trails/screens/trails_screen.dart';
 import 'features/trips/data/fake_trip_repository.dart';
@@ -32,6 +34,16 @@ void main() {
             secureStore: secureStore,
           ),
         );
+  final TrailRepository trailsRepository = Env.useFakes
+      ? FakeTrailRepository()
+      : OverpassTrailRepository(
+          ApiClient(
+            createHttpClient(),
+            host: Env.overpassHost,
+            secureStore: secureStore,
+            timeout: const Duration(seconds: 30),
+          ),
+        );
   runApp(
     MultiProvider(
       providers: [
@@ -39,7 +51,7 @@ void main() {
           create: (_) => AuthModel(FakeAuthRepository(store))..restore(),
         ),
         ChangeNotifierProvider(
-          create: (_) => TrailsModel(FakeTrailRepository())..load(),
+          create: (_) => TrailsModel(trailsRepository)..load(),
         ),
         ChangeNotifierProvider(
           create: (_) => TripsModel(tripsRepository)..load(),

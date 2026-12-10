@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/widgets/common_views.dart';
-import '../../trails/data/fake_trail_repository.dart';
+import '../../trails/models/trail.dart';
+import '../../trails/state/trails_model.dart';
 import '../../trips/data/trip_detail_repository.dart';
 import '../models/trip.dart';
 import '../state/trips_model.dart';
@@ -115,14 +118,20 @@ class TripTile extends StatelessWidget {
   final Trip trip;
   @override
   Widget build(BuildContext context) {
-    final trails = FakeTrailRepository.destinations.where(
-      (t) => t.id == trip.trailId,
-    );
+    final trailsModel = context.watch<TrailsModel>();
+    final trails = trailsModel.catalogue.where((t) => t.id == trip.trailId);
     final trail = trails.isEmpty ? null : trails.first;
     return Card(
       child: ListTile(
         leading: const Icon(Icons.hiking),
-        title: Text(trail?.name ?? 'Trail no longer in catalogue'),
+        title: Text(
+          trail?.name ??
+              (trip.trailId.startsWith('osm:')
+                  ? 'Saved OpenStreetMap trail'
+                  : trailsModel.loaded
+                  ? 'Trail no longer in catalogue'
+                  : 'Loading trail…'),
+        ),
         subtitle: Text('${trip.date} · ${trip.status}'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(
@@ -152,6 +161,36 @@ class _TripFormScreenState extends State<TripFormScreen> {
       DateTime.tryParse(widget.trip?.date ?? '') ??
       DateTime.now().add(const Duration(days: 1));
   late final notes = TextEditingController(text: widget.trip?.notes ?? '');
+  Trail? _resolvedSelectedTrail;
+  bool _startedTrailLookup = false;
+  bool _trailLookupFailed = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_startedTrailLookup) return;
+    _startedTrailLookup = true;
+    final selectedId = trailId;
+    if (selectedId == null) return;
+    final trailsModel = context.read<TrailsModel>();
+    if (trailsModel.catalogue.any((trail) => trail.id == selectedId)) return;
+    unawaited(_resolveSelectedTrail(trailsModel, selectedId));
+  }
+
+  Future<void> _resolveSelectedTrail(
+    TrailsModel trailsModel,
+    String selectedId,
+  ) async {
+    try {
+      final trail = await trailsModel.repository.getTrailById(selectedId);
+      if (mounted && trail != null) {
+        setState(() => _resolvedSelectedTrail = trail);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _trailLookupFailed = true);
+    }
+  }
+
   @override
   void dispose() {
     notes.dispose();
@@ -189,80 +228,111 @@ class _TripFormScreenState extends State<TripFormScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.trip == null ? 'Plan a trip' : 'Edit trip'),
-    ),
-    body: Form(
-      key: form,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          DropdownButtonFormField<String>(
-            initialValue: trailId,
-            decoration: const InputDecoration(
-              labelText: 'Trail',
-              border: OutlineInputBorder(),
-            ),
-            items: FakeTrailRepository.destinations
-                .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name)))
-                .toList(),
-            onChanged: (v) => setState(() => trailId = v),
-            validator: (v) => v == null ? 'Choose a trail.' : null,
+  Widget build(BuildContext context) {
+    final trailsModel = context.watch<TrailsModel>();
+    final availableTrails = trailsModel.catalogue.toList();
+    if (_resolvedSelectedTrail != null &&
+        !availableTrails.any(
+          (trail) => trail.id == _resolvedSelectedTrail!.id,
+        )) {
+      availableTrails.add(_resolvedSelectedTrail!);
+    }
+    final trailItems = availableTrails
+        .map(
+          (trail) => DropdownMenuItem(value: trail.id, child: Text(trail.name)),
+        )
+        .toList();
+    if (trailId != null &&
+        !availableTrails.any((trail) => trail.id == trailId)) {
+      trailItems.add(
+        DropdownMenuItem(
+          value: trailId,
+          enabled: false,
+          child: Text(
+            _trailLookupFailed
+                ? 'Saved trail could not be loaded'
+                : trailsModel.loaded
+                ? 'Trail no longer in catalogue'
+                : 'Loading saved trail…',
           ),
-          const SizedBox(height: 14),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Date'),
-            subtitle: Text(formattedDate),
-            trailing: const Icon(Icons.calendar_month),
-            onTap: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: date,
-                firstDate: DateTime(2000),
-                lastDate: DateTime.now().add(const Duration(days: 3650)),
-              );
-              if (picked != null) setState(() => date = picked);
-            },
-          ),
-          DropdownButtonFormField<String>(
-            initialValue: status,
-            decoration: const InputDecoration(
-              labelText: 'Status',
-              border: OutlineInputBorder(),
-            ),
-            items: Trip.statuses
-                .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                .toList(),
-            onChanged: (v) {
-              if (v != null) status = v;
-            },
-            validator: (v) =>
-                Trip.statuses.contains(v) ? null : 'Choose a status.',
-          ),
-          const SizedBox(height: 14),
-          TextFormField(
-            controller: notes,
-            maxLines: 4,
-            decoration: const InputDecoration(
-              labelText: 'Notes (optional)',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Consumer<TripsModel>(
-            builder: (context, model, _) => FilledButton(
-              onPressed: model.saving ? null : () => save(model),
-              child: model.saving
-                  ? const CircularProgressIndicator()
-                  : Text(widget.trip == null ? 'Create trip' : 'Save changes'),
-            ),
-          ),
-        ],
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.trip == null ? 'Plan a trip' : 'Edit trip'),
       ),
-    ),
-  );
+      body: Form(
+        key: form,
+        child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: trailId,
+              decoration: const InputDecoration(
+                labelText: 'Trail',
+                border: OutlineInputBorder(),
+              ),
+              items: trailItems,
+              onChanged: (v) => setState(() => trailId = v),
+              validator: (v) => v == null ? 'Choose a trail.' : null,
+            ),
+            const SizedBox(height: 14),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Date'),
+              subtitle: Text(formattedDate),
+              trailing: const Icon(Icons.calendar_month),
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: date,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime.now().add(const Duration(days: 3650)),
+                );
+                if (picked != null) setState(() => date = picked);
+              },
+            ),
+            DropdownButtonFormField<String>(
+              initialValue: status,
+              decoration: const InputDecoration(
+                labelText: 'Status',
+                border: OutlineInputBorder(),
+              ),
+              items: Trip.statuses
+                  .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) status = v;
+              },
+              validator: (v) =>
+                  Trip.statuses.contains(v) ? null : 'Choose a status.',
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: notes,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'Notes (optional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Consumer<TripsModel>(
+              builder: (context, model, _) => FilledButton(
+                onPressed: model.saving ? null : () => save(model),
+                child: model.saving
+                    ? const CircularProgressIndicator()
+                    : Text(
+                        widget.trip == null ? 'Create trip' : 'Save changes',
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class TripDetailsScreen extends StatelessWidget {
@@ -362,7 +432,10 @@ class TripDetailsScreen extends StatelessWidget {
                         title: Text(joined?.trip.notes ?? ''),
                       ),
                     Text(
-                      'Route geometry points: ${joined?.trail.geometry.length ?? 0}',
+                      'Mapped route segments: ${joined?.trail.geometrySegments.length ?? 0}',
+                    ),
+                    Text(
+                      'Route geometry points: ${joined?.trail.geometrySegments.fold<int>(0, (count, segment) => count + segment.length) ?? 0}',
                     ),
                   ],
                 ),

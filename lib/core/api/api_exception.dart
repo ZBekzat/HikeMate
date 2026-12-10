@@ -19,6 +19,13 @@ final class NotFoundException extends ApiException {
   ]);
 }
 
+final class RateLimitException extends ApiException {
+  const RateLimitException([
+    super.message =
+        'The map service is busy. Please wait a moment, then retry.',
+  ]);
+}
+
 final class ValidationException extends ApiException {
   const ValidationException([
     super.message = 'The server rejected the supplied data.',

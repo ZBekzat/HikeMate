@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/env.dart';
 import '../../../core/widgets/common_views.dart';
 import '../../trips/screens/trips_screen.dart';
 import '../../trips/state/trips_model.dart';
@@ -44,8 +45,8 @@ class _TrailsScreenState extends State<TrailsScreen> {
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 6),
             child: TextField(
               controller: search,
-              onChanged: (value) =>
-                  context.read<TrailsModel>().load(search: value),
+              maxLength: 80,
+              onChanged: (value) => context.read<TrailsModel>().search(value),
               decoration: InputDecoration(
                 hintText: 'Search destinations',
                 prefixIcon: const Icon(Icons.search),
@@ -72,6 +73,9 @@ class _TrailsScreenState extends State<TrailsScreen> {
               'Waterfall',
               'Lake',
               'Viewpoint',
+              'Hiking route',
+              'Foot route',
+              'Mapped path segment',
             ],
             selected: category,
             onSelect: (value) => setState(() => category = value),
@@ -96,7 +100,9 @@ class _TrailsScreenState extends State<TrailsScreen> {
                     .toList();
                 if (trails.isEmpty) {
                   return EmptyPanel(
-                    message: 'No destinations match your search.',
+                    message: model.query.trim().length == 1
+                        ? 'Type at least two characters to search.'
+                        : 'No destinations match your search.',
                     action: 'Clear search',
                     onPressed: () {
                       search.clear();
@@ -108,7 +114,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
                   padding: const EdgeInsets.all(14),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: constraints.maxWidth >= 600 ? 2 : 1,
-                    mainAxisExtent: 235,
+                    mainAxisExtent: 250,
                     crossAxisSpacing: 14,
                     mainAxisSpacing: 14,
                   ),
@@ -183,8 +189,13 @@ class TrailTile extends StatelessWidget {
 }
 
 class TrailDetailsScreen extends StatelessWidget {
-  const TrailDetailsScreen({required this.trail, super.key});
+  const TrailDetailsScreen({
+    required this.trail,
+    this.showMapTiles = !Env.useFakes,
+    super.key,
+  });
   final Trail trail;
+  final bool showMapTiles;
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Destination details')),
@@ -197,24 +208,30 @@ class TrailDetailsScreen extends StatelessWidget {
         const SizedBox(height: 12),
         Text(trail.description),
         const SizedBox(height: 18),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Wrap(
-              spacing: 18,
-              runSpacing: 12,
-              children: [
-                if (trail.distanceKm != null)
-                  Text('Distance  ${trail.distanceKm!.toStringAsFixed(1)} km'),
-                if (trail.elevationGainM != null)
-                  Text('Ascent  ${trail.elevationGainM!.round()} m'),
-                if (trail.difficulty != null)
-                  Text('Difficulty  ${trail.difficulty}'),
-                if (trail.network != null) Text('Network  ${trail.network}'),
-              ],
+        if (trail.distanceKm != null ||
+            trail.elevationGainM != null ||
+            trail.difficulty != null ||
+            trail.network != null)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Wrap(
+                spacing: 18,
+                runSpacing: 12,
+                children: [
+                  if (trail.distanceKm != null)
+                    Text(
+                      'Distance  ${trail.distanceKm!.toStringAsFixed(1)} km',
+                    ),
+                  if (trail.elevationGainM != null)
+                    Text('Ascent  ${trail.elevationGainM!.round()} m'),
+                  if (trail.difficulty != null)
+                    Text('Difficulty  ${trail.difficulty}'),
+                  if (trail.network != null) Text('Network  ${trail.network}'),
+                ],
+              ),
             ),
           ),
-        ),
         if (trail.routeContext != null)
           Card(
             child: ListTile(
@@ -223,47 +240,14 @@ class TrailDetailsScreen extends StatelessWidget {
               subtitle: Text(trail.routeContext!),
             ),
           ),
-        if (trail.geometry.length > 1)
-          SizedBox(
-            height: 240,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: FlutterMap(
-                options: MapOptions(
-                  initialCenter: LatLng(trail.latitude, trail.longitude),
-                  initialZoom: 11,
-                ),
-                children: [
-                  Container(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
-                  ),
-                  PolylineLayer(
-                    polylines: [
-                      Polyline(
-                        points: trail.geometry
-                            .map(
-                              (point) =>
-                                  LatLng(point.latitude, point.longitude),
-                            )
-                            .toList(),
-                        color: _forest,
-                        strokeWidth: 4,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          )
-        else
+        TrailMapView(trail: trail, showTiles: showMapTiles),
+        if (trail.geometrySegments.isEmpty)
           Card(
             child: ListTile(
               leading: const Icon(Icons.location_on_outlined),
               title: const Text('Destination location'),
               subtitle: Text(
-                'Coordinates: ${trail.latitude.toStringAsFixed(5)}, ${trail.longitude.toStringAsFixed(5)}. A verified route track is not available.',
+                'Coordinates: ${trail.latitude.toStringAsFixed(5)}, ${trail.longitude.toStringAsFixed(5)}. No mapped route track was found.',
               ),
             ),
           ),
@@ -300,4 +284,111 @@ class TrailDetailsScreen extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Interactive OSM tile map with only source-provided route segments.
+class TrailMapView extends StatelessWidget {
+  static const tileUrlTemplate =
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  static const tileUserAgentPackageName = 'kz.bekzat.hike_mate';
+
+  const TrailMapView({
+    required this.trail,
+    this.showTiles = !Env.useFakes,
+    super.key,
+  });
+  final Trail trail;
+  final bool showTiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final segmentPoints = trail.geometrySegments
+        .where((segment) => segment.length >= 2)
+        .map(
+          (segment) => segment
+              .map((point) => LatLng(point.latitude, point.longitude))
+              .toList(growable: false),
+        )
+        .toList(growable: false);
+    final allPoints = segmentPoints.expand((segment) => segment).toList();
+    final cameraFit = allPoints.length >= 2
+        ? CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints(allPoints),
+            padding: const EdgeInsets.all(36),
+          )
+        : null;
+
+    return SizedBox(
+      height: 320,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Stack(
+          children: [
+            FlutterMap(
+              options: MapOptions(
+                initialCenter: LatLng(trail.latitude, trail.longitude),
+                initialZoom: 13,
+                initialCameraFit: cameraFit,
+              ),
+              children: [
+                if (showTiles)
+                  TileLayer(
+                    urlTemplate: tileUrlTemplate,
+                    userAgentPackageName: tileUserAgentPackageName,
+                  )
+                else
+                  ColoredBox(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                  ),
+                if (segmentPoints.isNotEmpty)
+                  PolylineLayer(
+                    polylines: [
+                      for (final points in segmentPoints)
+                        Polyline(
+                          points: points,
+                          color: _forest,
+                          strokeWidth: 4,
+                        ),
+                    ],
+                  ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: LatLng(trail.latitude, trail.longitude),
+                      width: 42,
+                      height: 42,
+                      child: const Icon(
+                        Icons.location_on,
+                        color: _forest,
+                        size: 40,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            Positioned(
+              right: 4,
+              bottom: 4,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                  child: Text(
+                    '© OpenStreetMap contributors',
+                    style: TextStyle(fontSize: 11, color: Colors.black87),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

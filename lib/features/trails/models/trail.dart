@@ -50,6 +50,7 @@ class Trail {
     required this.latitude,
     required this.longitude,
     this.geometry = const [],
+    List<List<GeoPoint>>? geometrySegments,
     this.distanceKm,
     this.elevationGainM,
     this.difficulty,
@@ -57,15 +58,29 @@ class Trail {
     this.weather,
     this.searchAliases = const [],
     this.routeContext,
-  });
+    this.osmType,
+    this.osmId,
+    this.nameRu,
+    this.nameKk,
+    this.altName,
+    this.sacScale,
+  }) : _providedGeometrySegments = geometrySegments;
   final String id, name, category, description;
   final double latitude, longitude;
   final List<GeoPoint> geometry;
+
+  /// Real polyline segments. Separate lists are never connected artificially.
+  final List<List<GeoPoint>>? _providedGeometrySegments;
+  List<List<GeoPoint>> get geometrySegments =>
+      _providedGeometrySegments ?? (geometry.isEmpty ? const [] : [geometry]);
   final double? distanceKm, elevationGainM;
   final String? difficulty, network;
   final WeatherSummary? weather;
   final List<String> searchAliases;
   final String? routeContext;
+  final String? osmType;
+  final int? osmId;
+  final String? nameRu, nameKk, altName, sacScale;
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -74,6 +89,9 @@ class Trail {
     'latitude': latitude,
     'longitude': longitude,
     'geometry': geometry.map((p) => p.toJson()).toList(),
+    'geometrySegments': geometrySegments
+        .map((segment) => segment.map((point) => point.toJson()).toList())
+        .toList(),
     'distanceKm': distanceKm,
     'elevationGainM': elevationGainM,
     'difficulty': difficulty,
@@ -81,6 +99,12 @@ class Trail {
     'weather': weather?.toJson(),
     'searchAliases': searchAliases,
     'routeContext': routeContext,
+    'osmType': osmType,
+    'osmId': osmId,
+    'nameRu': nameRu,
+    'nameKk': nameKk,
+    'altName': altName,
+    'sacScale': sacScale,
   };
   factory Trail.fromJson(Map<String, Object?> json) {
     final id = json['id'] as String?;
@@ -96,6 +120,7 @@ class Trail {
       throw const FormatException('Missing trail category.');
     }
     final geometryJson = json['geometry'] as List<Object?>? ?? const [];
+    final segmentsJson = json['geometrySegments'] as List<Object?>?;
     final distance = (json['distanceKm'] as num?)?.toDouble();
     final elevation = (json['elevationGainM'] as num?)?.toDouble();
     if (distance != null && (!distance.isFinite || distance < 0)) {
@@ -118,6 +143,23 @@ class Trail {
         }
         return GeoPoint.fromJson(point);
       }).toList(),
+      geometrySegments: segmentsJson
+          ?.map((segment) {
+            if (segment is! List<Object?>) {
+              throw const FormatException('Invalid trail geometry segment.');
+            }
+            return segment
+                .map((point) {
+                  if (point is! Map<String, Object?>) {
+                    throw const FormatException(
+                      'Invalid trail geometry point.',
+                    );
+                  }
+                  return GeoPoint.fromJson(point);
+                })
+                .toList(growable: false);
+          })
+          .toList(growable: false),
       distanceKm: distance,
       elevationGainM: elevation,
       difficulty: json['difficulty'] as String?,
@@ -129,6 +171,12 @@ class Trail {
           .whereType<String>()
           .toList(growable: false),
       routeContext: json['routeContext'] as String?,
+      osmType: json['osmType'] as String?,
+      osmId: (json['osmId'] as num?)?.toInt(),
+      nameRu: json['nameRu'] as String?,
+      nameKk: json['nameKk'] as String?,
+      altName: json['altName'] as String?,
+      sacScale: json['sacScale'] as String?,
     );
   }
   double get geometryLengthKm {

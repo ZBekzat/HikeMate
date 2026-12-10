@@ -23,9 +23,12 @@ Both participants are responsible for reviewing the full application architectur
 
 - **Provider:** OpenStreetMap Overpass API.
 - **Interpreter endpoint:** `https://overpass-api.de/api/interpreter`.
-- **Query:** Overpass QL relation search using `route=hiking`, optional route-name matching, a bounded map region and `out geom`.
-- **Search behavior:** debounce text input and send a new server-side query; do not download the whole catalogue and filter locally.
-- **Usage:** keep requests bounded, cache results and identify the application with an appropriate User-Agent where the client permits it.
+- **Query:** `POST https://overpass-api.de/api/interpreter` with URL-encoded `data=<Overpass QL>`, matching named `route=hiking|foot` relations and named `highway=path|footway|track|steps` ways.
+- **Search behavior:** 700 ms debounce, at least two characters, a maximum 80-character query, escaped regex input, server-side matching across `name`, `name:ru`, `name:kk` and `alt_name`.
+- **Area and limits:** Almaty/Ile-Alatau bounding box `(42.95,76.80,43.25,77.25)`, 25-second Overpass query timeout, 50-object output cap.
+- **Mapping:** relation member geometry is kept in separate ordered segments; a `backward` role reverses only that member. Named ways are shown as mapped path segments, not assumed complete routes. Curated anchors stay available when mapped geometry is missing.
+- **Model conversion:** OSM tags populate typed Trail fields; valid `distance`/`length`, `ascent`, `sac_scale`, `difficulty` and `network` tags are parsed when present. Missing values stay null and weather stays null.
+- **Usage:** avoid duplicate traffic, identify OSM tiles with `kz.bekzat.hike_mate`, respect server caching headers, and do not prefetch tiles.
 
 ### Weather
 
@@ -45,7 +48,7 @@ The app sends unauthenticated CRUD requests through the shared `ApiClient`; conf
 
 ## Data model summary
 
-- **Trail:** OSM element ID/type, name, coordinates, route geometry, nullable distance/elevation/difficulty/network fields and nullable weather summary.
+- **Trail:** OSM element ID/type, localized names, coordinates, separate route geometry segments, nullable distance/ascent/difficulty/network fields and nullable weather summary.
 - **Trip:** ID, trail ID, date, status, nullable notes and nullable server timestamp.
 - **WeatherSummary:** nullable temperature, precipitation probability, wind speed and weather code.
 - **Join:** Trip Details composes a Trip with its Trail by `trailId`; the join has a unit test.
@@ -57,7 +60,7 @@ The app sends unauthenticated CRUD requests through the shared `ApiClient`; conf
 - UI communicates with ChangeNotifier/view-model state; repositories own data access.
 - Every feature has its own model, repository interface, fake repository, real repository, ChangeNotifier, screens and tests as appropriate.
 - All lists implement loading, error, empty and data states.
-- Use deterministic fakes for the exam demonstration with `--dart-define=USE_FAKES=true`.
+- Use deterministic fakes for the exam demonstration with `--dart-define=USE_FAKES=true`; `false` selects Overpass Trails and MockAPI Trips while authentication stays fake.
 - No backend SDKs; use Dart `http` and repositories.
 - Pull requests must be reviewed by the other participant.
 - Keep commits focused and attributable to the person who performed the work.

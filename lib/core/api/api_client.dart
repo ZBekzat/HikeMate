@@ -48,6 +48,21 @@ class ApiClient {
       expectedStatuses: expectedStatuses,
     ),
   );
+  Future<dynamic> postForm(
+    String path,
+    Map<String, String> fields, {
+    String? hostOverride,
+    bool authenticated = false,
+    Map<String, String>? extraHeaders,
+  }) async => _decode(
+    await _send(
+      'POST',
+      Uri.https(hostOverride ?? host, path),
+      formFields: fields,
+      authenticated: authenticated,
+      extraHeaders: extraHeaders,
+    ),
+  );
   Future<dynamic> put(
     String path,
     Object body, {
@@ -81,6 +96,8 @@ class ApiClient {
     String method,
     Uri uri, {
     Object? body,
+    Map<String, String>? formFields,
+    Map<String, String>? extraHeaders,
     bool authenticated = false,
     Set<int>? expectedStatuses,
   }) async {
@@ -91,12 +108,17 @@ class ApiClient {
       final headers = <String, String>{
         'Accept': 'application/json',
         if (body != null) 'Content-Type': 'application/json',
+        if (formFields != null)
+          'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
         if (token != null) 'Authorization': 'Bearer $token',
+        ...?extraHeaders,
       };
       final request = http.Request(method, uri)..headers.addAll(headers);
       if (body != null) request.body = jsonEncode(body);
+      if (formFields != null) request.bodyFields = formFields;
       final streamed = await client.send(request).timeout(timeout);
-      final response = await http.Response.fromStream(streamed);
+      final response = await http.Response.fromStream(streamed)
+          .timeout(timeout);
       status = response.statusCode;
       _check(response, expectedStatuses: expectedStatuses);
       return response;
@@ -132,6 +154,8 @@ class ApiClient {
         throw const UnauthorizedException();
       case 404:
         throw const NotFoundException();
+      case 429:
+        throw const RateLimitException();
       case >= 400 && < 500:
         throw ValidationException('Request rejected (${response.statusCode}).');
       case >= 500:

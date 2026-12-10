@@ -1,0 +1,256 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:hike_mate/features/account/data/auth_token_store.dart';
+import 'package:hike_mate/features/account/data/fake_auth_repository.dart';
+import 'package:hike_mate/features/account/state/auth_model.dart';
+import 'package:hike_mate/features/trails/data/fake_trail_repository.dart';
+import 'package:hike_mate/features/trails/data/trail_repository.dart';
+import 'package:hike_mate/features/trails/models/trail.dart';
+import 'package:hike_mate/features/trails/screens/trails_screen.dart';
+import 'package:hike_mate/features/trails/state/trails_model.dart';
+import 'package:hike_mate/features/trips/data/fake_trip_repository.dart';
+import 'package:hike_mate/features/trips/state/trips_model.dart';
+
+class _TrailRepository implements TrailRepository {
+  _TrailRepository({this.failure, this.pending});
+  final Object? failure;
+  final Completer<List<Trail>>? pending;
+  final List<String> searches = [];
+
+  @override
+  Future<List<Trail>> getTrails({String query = ''}) {
+    searches.add(query);
+    if (pending != null) return pending!.future;
+    if (failure != null) return Future.error(failure!);
+    return Future.value(const []);
+  }
+
+  @override
+  Future<Trail?> getTrailById(String id) async {
+    return null;
+  }
+
+  @override
+  Future<WeatherSummary?> getWeather(String trailId) async => null;
+}
+
+class _RetryTrailRepository implements TrailRepository {
+  int requestCount = 0;
+
+  @override
+  Future<List<Trail>> getTrails({String query = ''}) async {
+    requestCount++;
+    if (requestCount == 1) throw Exception('offline');
+    return [FakeTrailRepository.destinations.first];
+  }
+
+  @override
+  Future<Trail?> getTrailById(String id) async => null;
+
+  @override
+  Future<WeatherSummary?> getWeather(String trailId) async => null;
+}
+
+Trail _trail({List<List<GeoPoint>>? segments}) => Trail(
+  id: 'osm:relation:4',
+  name: 'Mapped ridge route',
+  category: 'Hiking route',
+  description: 'A mapped OpenStreetMap route.',
+  latitude: 43.02,
+  longitude: 77.02,
+  geometry: segments?.length == 1 ? segments!.single : const [],
+  geometrySegments: segments,
+  osmType: 'relation',
+  osmId: 4,
+);
+
+Widget _mapApp(Trail trail) => MaterialApp(
+  home: Scaffold(body: TrailMapView(trail: trail, showTiles: false)),
+);
+
+void main() {
+  testWidgets('route map draws its actual polyline geometry', (tester) async {
+    final trail = _trail(
+      segments: const [
+        [GeoPoint(43.01, 77.01), GeoPoint(43.02, 77.02)],
+      ],
+    );
+
+    await tester.pumpWidget(_mapApp(trail));
+
+    final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
+    expect(layer.polylines, hasLength(1));
+    expect(layer.polylines.single.points.first.latitude, 43.01);
+    expect(layer.polylines.single.points.last.latitude, 43.02);
+  });
+
+  testWidgets('disconnected route segments render as separate polylines', (
+    tester,
+  ) async {
+    final trail = _trail(
+      segments: const [
+        [GeoPoint(43.01, 77.01), GeoPoint(43.02, 77.02)],
+        [GeoPoint(43.04, 77.04), GeoPoint(43.05, 77.05)],
+      ],
+    );
+
+    await tester.pumpWidget(_mapApp(trail));
+
+    final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
+    expect(layer.polylines, hasLength(2));
+    expect(layer.polylines.first.points.last.latitude, 43.02);
+    expect(layer.polylines.last.points.first.latitude, 43.04);
+  });
+
+  testWidgets('curated destination without geometry keeps a marker', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_mapApp(FakeTrailRepository.destinations.first));
+
+    expect(find.byType(MarkerLayer), findsOneWidget);
+    expect(find.byType(PolylineLayer), findsNothing);
+  });
+
+  testWidgets('map keeps visible OpenStreetMap attribution', (tester) async {
+    await tester.pumpWidget(_mapApp(FakeTrailRepository.destinations.first));
+
+    expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+  });
+
+  test('OpenStreetMap tile URL and application identifier are configured', () {
+    expect(
+      TrailMapView.tileUrlTemplate,
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    );
+    expect(TrailMapView.tileUserAgentPackageName, 'kz.bekzat.hike_mate');
+  });
+
+  testWidgets('detail explains when the curated pin has no mapped track', (
+    tester,
+  ) async {
+    final auth = AuthModel(FakeAuthRepository(MemoryTokenStore()));
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: auth),
+          ChangeNotifierProvider(
+            create: (_) => TripsModel(FakeTripRepository(initial: []))..load(),
+          ),
+          ChangeNotifierProvider(
+            create: (_) => TrailsModel(FakeTrailRepository())..load(),
+          ),
+        ],
+        child: MaterialApp(
+          home: TrailDetailsScreen(
+            trail: FakeTrailRepository.destinations.first,
+            showMapTiles: false,
+          ),
+        ),
+      ),
+    );
+
+    await tester.scrollUntilVisible(
+      find.textContaining('No mapped route track was found.'),
+      100,
+    );
+    expect(
+      find.textContaining('No mapped route track was found.'),
+      findsOneWidget,
+    );
+    expect(find.byType(MarkerLayer), findsOneWidget);
+  });
+
+  testWidgets(
+    'trails screen debounces server search and suppresses one character',
+    (tester) async {
+      final repository = _TrailRepository();
+      final model = TrailsModel(repository);
+      await model.load();
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: model,
+          child: const MaterialApp(home: TrailsScreen()),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextField), 'a');
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(repository.searches, ['']);
+
+      await tester.enterText(find.byType(TextField), 'almaty');
+      await tester.pump(const Duration(milliseconds: 699));
+      expect(repository.searches, ['']);
+      await tester.pump(const Duration(milliseconds: 2));
+      await tester.pump();
+
+      expect(repository.searches, ['', 'almaty']);
+    },
+  );
+
+  testWidgets('trails list displays loading, error, empty and data states', (
+    tester,
+  ) async {
+    final pending = Completer<List<Trail>>();
+    final repository = _TrailRepository(pending: pending);
+    final model = TrailsModel(repository);
+    final load = model.load();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: model,
+        child: const MaterialApp(home: TrailsScreen()),
+      ),
+    );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    pending.complete([]);
+    await load;
+    await tester.pump();
+    expect(find.text('No destinations match your search.'), findsOneWidget);
+
+    final errorRepository = _TrailRepository(failure: Exception('offline'));
+    final errorModel = TrailsModel(errorRepository);
+    await errorModel.load();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: errorModel,
+        child: const MaterialApp(home: TrailsScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('offline'), findsOneWidget);
+
+    final dataModel = TrailsModel(FakeTrailRepository());
+    await dataModel.load();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: dataModel,
+        child: const MaterialApp(home: TrailsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kok-Zhailau Plateau'), findsOneWidget);
+  });
+
+  testWidgets('Retry makes a new repository request', (tester) async {
+    final repository = _RetryTrailRepository();
+    final model = TrailsModel(repository);
+    await model.load();
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: model,
+        child: const MaterialApp(home: TrailsScreen()),
+      ),
+    );
+    expect(find.textContaining('offline'), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(repository.requestCount, 2);
+    expect(find.text('Kok-Zhailau Plateau'), findsOneWidget);
+  });
+}

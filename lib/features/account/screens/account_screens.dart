@@ -81,7 +81,7 @@ class SettingsScreen extends StatelessWidget {
         const ListTile(
           title: Text('Attributions'),
           subtitle: Text(
-            'Flutter, OpenStreetMap contributors, Open-Meteo. Demo mode uses no external services.',
+            'Map data and tiles: © OpenStreetMap contributors. OpenStreetMap data is available under the Open Database License (ODbL).\nhttps://www.openstreetmap.org/copyright',
           ),
         ),
       ],

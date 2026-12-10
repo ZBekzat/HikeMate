@@ -242,6 +242,9 @@ void main() {
         providers: [
           ChangeNotifierProvider.value(value: auth),
           ChangeNotifierProvider.value(value: trips),
+          ChangeNotifierProvider(
+            create: (_) => TrailsModel(FakeTrailRepository())..load(),
+          ),
         ],
         child: const MaterialApp(home: TripFormScreen()),
       ),
