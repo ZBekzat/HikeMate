@@ -45,6 +45,7 @@ class Trail {
   const Trail({
     required this.id,
     required this.name,
+    required this.category,
     required this.description,
     required this.latitude,
     required this.longitude,
@@ -54,16 +55,21 @@ class Trail {
     this.difficulty,
     this.network,
     this.weather,
+    this.searchAliases = const [],
+    this.routeContext,
   });
-  final String id, name, description;
+  final String id, name, category, description;
   final double latitude, longitude;
   final List<GeoPoint> geometry;
   final double? distanceKm, elevationGainM;
   final String? difficulty, network;
   final WeatherSummary? weather;
+  final List<String> searchAliases;
+  final String? routeContext;
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
+    'category': category,
     'description': description,
     'latitude': latitude,
     'longitude': longitude,
@@ -73,15 +79,21 @@ class Trail {
     'difficulty': difficulty,
     'network': network,
     'weather': weather?.toJson(),
+    'searchAliases': searchAliases,
+    'routeContext': routeContext,
   };
   factory Trail.fromJson(Map<String, Object?> json) {
     final id = json['id'] as String?;
     final name = json['name'] as String?;
+    final category = json['category'] as String?;
     if (id == null || id.isEmpty) {
       throw const FormatException('Missing trail id.');
     }
     if (name == null || name.isEmpty) {
       throw const FormatException('Missing trail name.');
+    }
+    if (category == null || category.isEmpty) {
+      throw const FormatException('Missing trail category.');
     }
     final geometryJson = json['geometry'] as List<Object?>? ?? const [];
     final distance = (json['distanceKm'] as num?)?.toDouble();
@@ -96,6 +108,7 @@ class Trail {
     return Trail(
       id: id,
       name: name,
+      category: category,
       description: json['description'] as String? ?? '',
       latitude: _coordinate(json['latitude'], -90, 90),
       longitude: _coordinate(json['longitude'], -180, 180),
@@ -112,6 +125,10 @@ class Trail {
       weather: weatherJson is Map<String, Object?>
           ? WeatherSummary.fromJson(weatherJson)
           : null,
+      searchAliases: (json['searchAliases'] as List<Object?>? ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+      routeContext: json['routeContext'] as String?,
     );
   }
   double get geometryLengthKm {

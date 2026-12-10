@@ -59,10 +59,12 @@ class EmptyPanel extends StatelessWidget {
     required this.message,
     required this.action,
     required this.onPressed,
+    this.enabled = true,
     super.key,
   });
   final String message, action;
   final VoidCallback onPressed;
+  final bool enabled;
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
@@ -74,7 +76,10 @@ class EmptyPanel extends StatelessWidget {
           const SizedBox(height: 10),
           Text(message, textAlign: TextAlign.center),
           const SizedBox(height: 12),
-          OutlinedButton(onPressed: onPressed, child: Text(action)),
+          OutlinedButton(
+            onPressed: enabled ? onPressed : null,
+            child: Text(action),
+          ),
         ],
       ),
     ),

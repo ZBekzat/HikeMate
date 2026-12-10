@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/api/api_client.dart';
+import 'core/api/http_client_factory.dart';
+import 'core/env.dart';
 import 'core/storage/secure_store.dart';
 import 'core/theme/theme_model.dart';
 import 'features/account/data/auth_token_store.dart';
@@ -11,12 +14,24 @@ import 'features/trails/data/fake_trail_repository.dart';
 import 'features/trails/state/trails_model.dart';
 import 'features/trails/screens/trails_screen.dart';
 import 'features/trips/data/fake_trip_repository.dart';
+import 'features/trips/data/api_trip_repository.dart';
+import 'features/trips/data/trip_repository.dart';
 import 'features/trips/data/trip_detail_repository.dart';
 import 'features/trips/state/trips_model.dart';
 import 'features/trips/screens/trips_screen.dart';
 
 void main() {
-  final AuthTokenStore store = SecureAuthTokenStore(SecureStore());
+  final secureStore = SecureStore();
+  final AuthTokenStore store = SecureAuthTokenStore(secureStore);
+  final TripRepository tripsRepository = Env.useFakes
+      ? FakeTripRepository()
+      : ApiTripRepository(
+          ApiClient(
+            createHttpClient(),
+            host: Env.tripsHost,
+            secureStore: secureStore,
+          ),
+        );
   runApp(
     MultiProvider(
       providers: [
@@ -27,7 +42,7 @@ void main() {
           create: (_) => TrailsModel(FakeTrailRepository())..load(),
         ),
         ChangeNotifierProvider(
-          create: (_) => TripsModel(FakeTripRepository())..load(),
+          create: (_) => TripsModel(tripsRepository)..load(),
         ),
         Provider(
           create: (context) => TripDetailRepository(

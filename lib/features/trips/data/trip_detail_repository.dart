@@ -13,9 +13,7 @@ class TripDetailRepository {
     }
     final trail = await trails.getTrailById(trip.trailId);
     if (trail == null) {
-      throw TripNotFoundException(
-        'The trail linked to this trip is unavailable.',
-      );
+      throw TripNotFoundException('Trail no longer in catalogue.');
     }
     return TripWithTrail(trip: trip, trail: trail);
   }

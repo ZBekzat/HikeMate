@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/widgets/common_views.dart';
 import '../../trips/screens/trips_screen.dart';
+import '../../trips/state/trips_model.dart';
 import '../models/trail.dart';
 import '../state/trails_model.dart';
 
@@ -18,7 +19,7 @@ class TrailsScreen extends StatefulWidget {
 
 class _TrailsScreenState extends State<TrailsScreen> {
   final search = TextEditingController();
-  String difficulty = 'All';
+  String category = 'All';
   @override
   void dispose() {
     search.dispose();
@@ -28,7 +29,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Find your trail'),
+      title: const Text('Almaty mountain destinations'),
       actions: [
         IconButton(
           onPressed: () => context.read<TrailsModel>().load(),
@@ -46,7 +47,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
               onChanged: (value) =>
                   context.read<TrailsModel>().load(search: value),
               decoration: InputDecoration(
-                hintText: 'Search trails',
+                hintText: 'Search destinations',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: IconButton(
                   onPressed: () {
@@ -64,9 +65,16 @@ class _TrailsScreenState extends State<TrailsScreen> {
             ),
           ),
           FilterRow(
-            values: const ['All', 'Easy', 'Moderate', 'Hard'],
-            selected: difficulty,
-            onSelect: (v) => setState(() => difficulty = v),
+            values: const [
+              'All',
+              'Plateau',
+              'Peak',
+              'Waterfall',
+              'Lake',
+              'Viewpoint',
+            ],
+            selected: category,
+            onSelect: (value) => setState(() => category = value),
           ),
           Expanded(
             child: Consumer<TrailsModel>(
@@ -76,18 +84,19 @@ class _TrailsScreenState extends State<TrailsScreen> {
                 }
                 if (model.error != null) {
                   return ErrorPanel(
-                    message: model.error ?? 'Could not load trails.',
+                    message: model.error ?? 'Could not load destinations.',
                     retry: model.load,
                   );
                 }
                 final trails = model.trails
                     .where(
-                      (t) => difficulty == 'All' || difficulty == t.difficulty,
+                      (trail) =>
+                          category == 'All' || trail.category == category,
                     )
                     .toList();
                 if (trails.isEmpty) {
                   return EmptyPanel(
-                    message: 'No trails match your search.',
+                    message: 'No destinations match your search.',
                     action: 'Clear search',
                     onPressed: () {
                       search.clear();
@@ -99,7 +108,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
                   padding: const EdgeInsets.all(14),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: constraints.maxWidth >= 600 ? 2 : 1,
-                    mainAxisExtent: 190,
+                    mainAxisExtent: 235,
                     crossAxisSpacing: 14,
                     mainAxisSpacing: 14,
                   ),
@@ -147,7 +156,9 @@ class TrailTile extends StatelessWidget {
                 const Icon(Icons.chevron_right),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 5),
+            Text(trail.category, style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
             Text(
               trail.description,
               maxLines: 2,
@@ -157,9 +168,11 @@ class TrailTile extends StatelessWidget {
             Wrap(
               spacing: 14,
               children: [
-                Text('${trail.distanceKm?.toStringAsFixed(1) ?? '—'} km'),
-                Text('${trail.elevationGainM?.round() ?? '—'} m ascent'),
-                Text(trail.difficulty ?? 'Unrated'),
+                if (trail.distanceKm != null)
+                  Text('${trail.distanceKm!.toStringAsFixed(1)} km'),
+                if (trail.elevationGainM != null)
+                  Text('${trail.elevationGainM!.round()} m ascent'),
+                if (trail.difficulty != null) Text(trail.difficulty!),
               ],
             ),
           ],
@@ -174,11 +187,13 @@ class TrailDetailsScreen extends StatelessWidget {
   final Trail trail;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Trail details')),
+    appBar: AppBar(title: const Text('Destination details')),
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
         Text(trail.name, style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        Text(trail.category, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
         Text(trail.description),
         const SizedBox(height: 18),
@@ -189,16 +204,25 @@ class TrailDetailsScreen extends StatelessWidget {
               spacing: 18,
               runSpacing: 12,
               children: [
-                Text(
-                  'Distance  ${trail.distanceKm?.toStringAsFixed(1) ?? '—'} km',
-                ),
-                Text('Ascent  ${trail.elevationGainM?.round() ?? '—'} m'),
-                Text('Difficulty  ${trail.difficulty ?? 'Unavailable'}'),
-                Text('Network  ${trail.network ?? 'Unavailable'}'),
+                if (trail.distanceKm != null)
+                  Text('Distance  ${trail.distanceKm!.toStringAsFixed(1)} km'),
+                if (trail.elevationGainM != null)
+                  Text('Ascent  ${trail.elevationGainM!.round()} m'),
+                if (trail.difficulty != null)
+                  Text('Difficulty  ${trail.difficulty}'),
+                if (trail.network != null) Text('Network  ${trail.network}'),
               ],
             ),
           ),
         ),
+        if (trail.routeContext != null)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.directions_walk_outlined),
+              title: const Text('Published route figures'),
+              subtitle: Text(trail.routeContext!),
+            ),
+          ),
         if (trail.geometry.length > 1)
           SizedBox(
             height: 240,
@@ -232,37 +256,44 @@ class TrailDetailsScreen extends StatelessWidget {
                 ],
               ),
             ),
-          ),
-        Card(
-          child: ListTile(
-            leading: const Icon(Icons.map_outlined),
-            title: Text(
-              'Demo route · ${trail.geometry.length} geometry points',
+          )
+        else
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: const Text('Destination location'),
+              subtitle: Text(
+                'Coordinates: ${trail.latitude.toStringAsFixed(5)}, ${trail.longitude.toStringAsFixed(5)}. A verified route track is not available.',
+              ),
             ),
-            subtitle: Text(
-              'Approx. geometry length ${trail.geometryLengthKm.toStringAsFixed(1)} km. External map tiles are not needed.',
-            ),
           ),
-        ),
-        if (trail.weather != null)
+        if (trail.weather == null)
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.cloud_off_outlined),
+              title: Text('Weather not loaded'),
+              subtitle: Text('No current weather data is available.'),
+            ),
+          )
+        else
           Card(
             child: ListTile(
               leading: const Icon(Icons.wb_sunny_outlined),
               title: Text(
                 '${trail.weather?.temperatureC?.round() ?? '—'}°C · ${trail.weather?.precipitationProbability ?? '—'}% precipitation',
               ),
-              subtitle: Text(
-                'Demo weather · wind ${trail.weather?.windSpeedKmh ?? '—'} km/h',
-              ),
+              subtitle: Text('Wind ${trail.weather?.windSpeedKmh ?? '—'} km/h'),
             ),
           ),
         FilledButton.icon(
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => TripFormScreen(trailId: trail.id),
-            ),
-          ),
+          onPressed: context.watch<TripsModel>().saving
+              ? null
+              : () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => TripFormScreen(trailId: trail.id),
+                  ),
+                ),
           icon: const Icon(Icons.add),
           label: const Text('Plan a trip'),
         ),

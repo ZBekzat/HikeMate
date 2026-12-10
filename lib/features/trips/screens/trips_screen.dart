@@ -16,92 +16,98 @@ class MyTripsScreen extends StatefulWidget {
 class _MyTripsScreenState extends State<MyTripsScreen> {
   String filter = 'All';
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('My trips'),
-      actions: [
-        IconButton(
-          onPressed: () => context.read<TripsModel>().load(),
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: () => Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => const TripFormScreen()),
-      ),
-      icon: const Icon(Icons.add),
-      label: const Text('Plan trip'),
-    ),
-    body: LayoutBuilder(
-      builder: (context, constraints) => Column(
-        children: [
-          FilterRow(
-            values: ['All', ...Trip.statuses],
-            selected: filter,
-            onSelect: (v) => setState(() => filter = v),
-          ),
-          Expanded(
-            child: Consumer<TripsModel>(
-              builder: (context, model, _) {
-                if (model.loading) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (model.error != null) {
-                  return ErrorPanel(
-                    message: model.error ?? 'Could not load trips.',
-                    retry: model.load,
-                  );
-                }
-                final trips = model.trips
-                    .where((t) => filter == 'All' || t.status == filter)
-                    .toList();
-                if (trips.isEmpty) {
-                  return EmptyPanel(
-                    message:
-                        'No trips here yet. Start planning your next hike.',
-                    action: 'Create trip',
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (_) => const TripFormScreen(),
-                      ),
-                    ),
-                  );
-                }
-                if (constraints.maxWidth >= 600) {
-                  return GridView.builder(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 40,
-                      vertical: 16,
-                    ),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisExtent: 100,
-                          crossAxisSpacing: 16,
-                          mainAxisSpacing: 12,
-                        ),
-                    itemCount: trips.length,
-                    itemBuilder: (context, i) => TripTile(trip: trips[i]),
-                  );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  itemCount: trips.length,
-                  itemBuilder: (context, i) => TripTile(trip: trips[i]),
-                );
-              },
-            ),
+  Widget build(BuildContext context) {
+    final operationInFlight = context.watch<TripsModel>().saving;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My trips'),
+        actions: [
+          IconButton(
+            onPressed: () => context.read<TripsModel>().load(),
+            icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-    ),
-  );
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: operationInFlight
+            ? null
+            : () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => const TripFormScreen()),
+              ),
+        icon: const Icon(Icons.add),
+        label: const Text('Plan trip'),
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            FilterRow(
+              values: ['All', ...Trip.statuses],
+              selected: filter,
+              onSelect: (v) => setState(() => filter = v),
+            ),
+            Expanded(
+              child: Consumer<TripsModel>(
+                builder: (context, model, _) {
+                  if (model.loading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (model.error != null) {
+                    return ErrorPanel(
+                      message: model.error ?? 'Could not load trips.',
+                      retry: model.load,
+                    );
+                  }
+                  final trips = model.trips
+                      .where((t) => filter == 'All' || t.status == filter)
+                      .toList();
+                  if (trips.isEmpty) {
+                    return EmptyPanel(
+                      message:
+                          'No trips here yet. Start planning your next hike.',
+                      action: 'Create trip',
+                      enabled: !model.saving,
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const TripFormScreen(),
+                        ),
+                      ),
+                    );
+                  }
+                  if (constraints.maxWidth >= 600) {
+                    return GridView.builder(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 40,
+                        vertical: 16,
+                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            mainAxisExtent: 100,
+                            crossAxisSpacing: 16,
+                            mainAxisSpacing: 12,
+                          ),
+                      itemCount: trips.length,
+                      itemBuilder: (context, i) => TripTile(trip: trips[i]),
+                    );
+                  }
+                  return ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
+                    itemCount: trips.length,
+                    itemBuilder: (context, i) => TripTile(trip: trips[i]),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class TripTile extends StatelessWidget {
@@ -109,14 +115,14 @@ class TripTile extends StatelessWidget {
   final Trip trip;
   @override
   Widget build(BuildContext context) {
-    final trails = FakeTrailRepository.demoTrails.where(
+    final trails = FakeTrailRepository.destinations.where(
       (t) => t.id == trip.trailId,
     );
     final trail = trails.isEmpty ? null : trails.first;
     return Card(
       child: ListTile(
         leading: const Icon(Icons.hiking),
-        title: Text(trail?.name ?? 'Trail unavailable'),
+        title: Text(trail?.name ?? 'Trail no longer in catalogue'),
         subtitle: Text('${trip.date} · ${trip.status}'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(
@@ -165,6 +171,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
       date: formattedDate,
       status: status,
       notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+      createdAt: widget.trip?.createdAt,
     );
     try {
       if (widget.trip == null) {
@@ -197,7 +204,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
               labelText: 'Trail',
               border: OutlineInputBorder(),
             ),
-            items: FakeTrailRepository.demoTrails
+            items: FakeTrailRepository.destinations
                 .map((t) => DropdownMenuItem(value: t.id, child: Text(t.name)))
                 .toList(),
             onChanged: (v) => setState(() => trailId = v),
@@ -294,6 +301,7 @@ class TripDetailsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tripsVersion = context.watch<TripsModel>().trips;
+    final operationInFlight = context.watch<TripsModel>().saving;
     return FutureBuilder(
       key: ObjectKey(tripsVersion),
       future: context.read<TripDetailRepository>().get(tripId),
@@ -306,18 +314,22 @@ class TripDetailsScreen extends StatelessWidget {
               if (joined != null)
                 IconButton(
                   tooltip: 'Edit',
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => TripFormScreen(trip: joined.trip),
-                    ),
-                  ),
+                  onPressed: operationInFlight
+                      ? null
+                      : () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => TripFormScreen(trip: joined.trip),
+                          ),
+                        ),
                   icon: const Icon(Icons.edit),
                 ),
               if (joined != null)
                 IconButton(
                   tooltip: 'Delete',
-                  onPressed: () => remove(context, joined.trip),
+                  onPressed: operationInFlight
+                      ? null
+                      : () => remove(context, joined.trip),
                   icon: const Icon(Icons.delete_outline),
                 ),
             ],

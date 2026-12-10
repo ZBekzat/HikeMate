@@ -83,8 +83,8 @@ void main() {
     final auth = AuthModel(FakeAuthRepository(MemoryTokenStore()));
     await tester.pumpWidget(testApp(child: const TrailsScreen(), auth: auth));
     await tester.pumpAndSettle();
-    expect(find.text('Find your trail'), findsOneWidget);
-    expect(find.text('Alpine Lake Loop'), findsOneWidget);
+    expect(find.text('Almaty mountain destinations'), findsOneWidget);
+    expect(find.text('Kok-Zhailau Plateau'), findsOneWidget);
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
   });
@@ -128,7 +128,7 @@ void main() {
         trips: const [
           Trip(
             id: 'trip-1',
-            trailId: 'demo-1',
+            trailId: 'almaty-kok-zhailau',
             date: '2027-06-12',
             status: 'Planned',
           ),
@@ -152,7 +152,7 @@ void main() {
         trips: const [
           Trip(
             id: 'trip-1',
-            trailId: 'demo-1',
+            trailId: 'almaty-kok-zhailau',
             date: '2027-06-12',
             status: 'Planned',
           ),
@@ -176,7 +176,7 @@ void main() {
         trips: const [
           Trip(
             id: 'trip-1',
-            trailId: 'demo-1',
+            trailId: 'almaty-kok-zhailau',
             date: '2027-06-12',
             status: 'Planned',
           ),
@@ -184,7 +184,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Alpine Lake Loop'));
+    await tester.tap(find.text('Kok-Zhailau Plateau'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();
@@ -202,6 +202,27 @@ void main() {
         trips: const [
           Trip(
             id: 'trip-1',
+            trailId: 'almaty-kok-zhailau',
+            date: '2027-06-12',
+            status: 'Planned',
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kok-Zhailau Plateau'), findsOneWidget);
+    expect(find.text('Route geometry points: 0'), findsOneWidget);
+  });
+
+  testWidgets('trip details explains a removed legacy trail', (tester) async {
+    final auth = AuthModel(FakeAuthRepository(MemoryTokenStore()));
+    await tester.pumpWidget(
+      testApp(
+        child: const TripDetailsScreen(tripId: 'legacy'),
+        auth: auth,
+        trips: const [
+          Trip(
+            id: 'legacy',
             trailId: 'demo-1',
             date: '2027-06-12',
             status: 'Planned',
@@ -210,8 +231,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Alpine Lake Loop'), findsOneWidget);
-    expect(find.textContaining('Route geometry points: 3'), findsOneWidget);
+    expect(find.text('Trail no longer in catalogue.'), findsOneWidget);
   });
 
   testWidgets('trip form validates trail field', (tester) async {

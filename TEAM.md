@@ -38,10 +38,10 @@ Both participants are responsible for reviewing the full application architectur
 ### Personal trip CRUD
 
 - **Provider:** MockAPI.io.
-- **Project base URL:** TODO — insert the project-specific URL after creating the resource.
+- **Project base URL:** `https://6b190268024dcaf4a4c1b699.mockapi.io`.
 - **Resource:** `/trips`.
 
-The MockAPI project-specific base URL and the exact request/response contracts must be verified before the real repositories are wired. Do not commit API secrets or private tokens.
+The app sends unauthenticated CRUD requests through the shared `ApiClient`; configure `TRIPS_API_HOST` with the hostname only when changing environments. Do not commit API secrets or private tokens.
 
 ## Data model summary
 
@@ -76,7 +76,7 @@ Both participants verify the release build, signed APK, version metadata, change
 ## Open items
 
 - [ ] Instructor approval of `PROPOSAL.md`.
-- [ ] Create the MockAPI project and add its project-specific base URL above.
+- [x] Create the MockAPI project and add its project-specific base URL above.
 - [ ] Verify the selected Overpass instance and the exact Overpass QL request/response contract.
 - [ ] Verify the Open-Meteo forecast request/response contract.
 - [ ] Confirm both participants' Git commit author names and emails.

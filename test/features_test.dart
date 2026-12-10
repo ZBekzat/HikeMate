@@ -7,6 +7,7 @@ import 'package:hike_mate/features/trails/data/trail_repository.dart';
 import 'package:hike_mate/features/trails/state/trails_model.dart';
 import 'package:hike_mate/features/trips/data/fake_trip_repository.dart';
 import 'package:hike_mate/features/trips/data/trip_detail_repository.dart';
+import 'package:hike_mate/features/trips/data/trip_repository.dart';
 import 'package:hike_mate/features/trips/models/trip.dart';
 import 'package:hike_mate/features/trips/state/trips_model.dart';
 import 'package:hike_mate/features/account/data/auth_token_store.dart';
@@ -35,23 +36,20 @@ class BlockingAuthTokenStore implements AuthTokenStore {
 
 void main() {
   group('Trails', () {
-    test('fake catalogue has deterministic demo data', () async {
+    test('fake catalogue has deterministic Almaty destinations', () async {
       final repo = FakeTrailRepository();
-      expect((await repo.getTrails()).length, 8);
-      expect((await repo.getTrails()).first.name, 'Alpine Lake Loop');
+      expect((await repo.getTrails()).length, 9);
+      expect((await repo.getTrails()).first.name, 'Kok-Zhailau Plateau');
     });
     test('search returns matching trails', () async {
-      final results = await FakeTrailRepository().getTrails(query: 'pine');
-      expect(
-        results.map((trail) => trail.name),
-        contains('Pine Ridge Traverse'),
-      );
+      final results = await FakeTrailRepository().getTrails(query: 'Кимасар');
+      expect(results.single.id, 'almaty-kimasar');
     });
     test('model loads data state', () async {
       final model = TrailsModel(FakeTrailRepository());
       await model.load();
       expect(model.loading, isFalse);
-      expect(model.trails, hasLength(8));
+      expect(model.trails, hasLength(9));
       expect(model.error, isNull);
     });
     test('model exposes loading while the request is pending', () async {
@@ -59,7 +57,7 @@ void main() {
       final model = TrailsModel(repository);
       final pending = model.load();
       expect(model.loading, isTrue);
-      repository.result.complete(FakeTrailRepository.demoTrails);
+      repository.result.complete(FakeTrailRepository.destinations);
       await pending;
       expect(model.loading, isFalse);
     });
@@ -72,13 +70,41 @@ void main() {
     });
     test('model exposes empty search state', () async {
       final model = TrailsModel(FakeTrailRepository());
-      await model.load(search: 'no such trail');
+      await model.load(search: 'no such destination');
       expect(model.trails, isEmpty);
     });
     test('trail serializes geometry', () {
-      final t = FakeTrailRepository.demoTrails.first;
-      expect(Trail.fromJson(t.toJson()).geometry, hasLength(3));
+      final t = FakeTrailRepository.destinations.first;
+      final decoded = Trail.fromJson(t.toJson());
+      expect(decoded.geometry, isEmpty);
+      expect(decoded.category, t.category);
+      expect(decoded.weather, isNull);
     });
+    test(
+      'catalogue pins have exact coordinates, unique ids, and no tracks',
+      () {
+        final destinations = FakeTrailRepository.destinations;
+        expect(destinations.map((trail) => trail.id).toSet(), hasLength(9));
+        expect(destinations.every((trail) => trail.geometry.isEmpty), isTrue);
+        expect(destinations.every((trail) => trail.weather == null), isTrue);
+        expect(
+          destinations.map(
+            (trail) => [trail.id, trail.latitude, trail.longitude],
+          ),
+          [
+            ['almaty-kok-zhailau', 43.14239, 77.00433],
+            ['almaty-furmanov', 43.14990, 77.11567],
+            ['almaty-butakovsky', 43.17231, 77.11401],
+            ['almaty-gorelnik', 43.12051, 77.05399],
+            ['almaty-kimasar', 43.15810, 77.09825],
+            ['almaty-big-almaty-lake', 43.04661, 76.98357],
+            ['almaty-kumbel', 43.12016, 77.03074],
+            ['almaty-three-brothers', 43.127825, 77.013213],
+            ['almaty-panorama', 43.142875, 77.116720],
+          ],
+        );
+      },
+    );
   });
   group('Trips', () {
     test('fake repository create update delete', () async {
@@ -162,6 +188,32 @@ void main() {
         throwsA(isA<Exception>()),
       );
     });
+    test(
+      'legacy demo trip reports its trail is no longer in catalogue',
+      () async {
+        final trips = FakeTripRepository(
+          initial: [
+            const Trip(
+              id: 'legacy',
+              trailId: 'demo-1',
+              date: '2027-01-01',
+              status: 'Planned',
+            ),
+          ],
+        );
+        expect(
+          () =>
+              TripDetailRepository(trips, FakeTrailRepository()).get('legacy'),
+          throwsA(
+            isA<TripNotFoundException>().having(
+              (error) => error.message,
+              'message',
+              'Trail no longer in catalogue.',
+            ),
+          ),
+        );
+      },
+    );
     test('model surfaces repository error', () async {
       final model = TripsModel(
         FakeTripRepository(failure: Exception('unavailable')),

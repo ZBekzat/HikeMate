@@ -11,7 +11,7 @@ abstract final class Env {
 
   static const String tripsHost = String.fromEnvironment(
     'TRIPS_API_HOST',
-    defaultValue: 'YOUR_PROJECT_ID.mockapi.io',
+    defaultValue: '6b190268024dcaf4a4c1b699.mockapi.io',
   );
 
   static const String environment = String.fromEnvironment(

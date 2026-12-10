@@ -69,7 +69,7 @@ class SettingsScreen extends StatelessWidget {
         ListTile(
           title: const Text('Environment'),
           subtitle: Text(
-            '${Env.environment} · Fake mode (real repositories are not connected)',
+            '${Env.environment} · ${Env.useFakes ? 'Fake mode' : 'Mixed mode: MockAPI Trips, fake Trails and Account'}',
           ),
         ),
         ListTile(

@@ -8,7 +8,7 @@ class FakeTripRepository implements TripRepository {
           [
             const Trip(
               id: 'trip-1',
-              trailId: 'demo-1',
+              trailId: 'almaty-kok-zhailau',
               date: '2027-06-12',
               status: 'Planned',
               notes: 'Start early.',
