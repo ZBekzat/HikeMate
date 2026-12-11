@@ -169,6 +169,8 @@ void main() {
 
     expect(repository.requestedIds, ['osm:way:1104366198']);
     expect(find.text('Loading route geometry'), findsOneWidget);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.byType(MarkerLayer), findsOneWidget);
 
     pending.complete(
@@ -224,6 +226,8 @@ void main() {
     );
 
     expect(repository.requestedIds, isEmpty);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.byType(MarkerLayer), findsOneWidget);
     expect(find.byType(PolylineLayer), findsNothing);
   });
@@ -244,6 +248,8 @@ void main() {
       expect(find.text('Distance  12.3 km'), findsOneWidget);
       expect(find.text('Route geometry unavailable'), findsOneWidget);
       expect(find.textContaining('location marker'), findsOneWidget);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -200));
+      await tester.pump(const Duration(milliseconds: 50));
       expect(find.byType(MarkerLayer), findsOneWidget);
       expect(find.byType(PolylineLayer), findsNothing);
     },
@@ -270,6 +276,45 @@ void main() {
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     );
     expect(TrailMapView.tileUserAgentPackageName, 'kz.bekzat.hike_mate');
+    expect(
+      TrailMapView(trail: FakeTrailRepository.destinations.first).showTiles,
+      isTrue,
+      reason: 'Fake Mode uses live map tiles while keeping data APIs offline.',
+    );
+  });
+
+  testWidgets('curated destination cards include landscape photo or fallback', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                for (final trail in FakeTrailRepository.destinations)
+                  SizedBox(height: 250, child: TrailTile(trail: trail)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TrailTile), findsNWidgets(9));
+    expect(find.byType(Image), findsNWidgets(2));
+    expect(find.byIcon(Icons.landscape_outlined), findsNWidgets(7));
+    expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.cover);
+
+    await tester.pumpWidget(
+      _detailsApp(
+        FakeTrailRepository.destinations.first,
+        _GeometryTrailRepository(),
+      ),
+    );
+    expect(find.byType(Image), findsOneWidget);
+    expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.cover);
   });
 
   testWidgets('detail explains when the curated pin has no mapped track', (

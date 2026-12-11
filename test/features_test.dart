@@ -288,10 +288,9 @@ void main() {
     test('valid login persists a session', () async {
       final store = MemoryTokenStore();
       final repo = FakeAuthRepository(store);
-      expect(
-        (await repo.login('hiker@example.com', 'hike123')).email,
-        'hiker@example.com',
-      );
+      final user = await repo.login('hiker@example.com', 'hike123');
+      expect(user.email, 'hiker@example.com');
+      expect(user.name, 'Bekzat Aidarkhan');
       expect(await store.read(), 'fake-session-token');
     });
     test('invalid login has a useful error', () async {

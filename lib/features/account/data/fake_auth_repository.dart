@@ -7,7 +7,7 @@ class FakeAuthRepository implements AuthRepository {
   final AuthTokenStore store;
   static const demoUser = AppUser(
     id: 'demo-hiker',
-    name: 'Alex Morgan',
+    name: 'Bekzat Aidarkhan',
     email: 'hiker@example.com',
   );
   @override

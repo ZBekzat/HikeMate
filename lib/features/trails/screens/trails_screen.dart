@@ -20,6 +20,47 @@ import '../state/trails_model.dart';
 
 const _forest = Color(0xFF173F35);
 
+const _trailPhotoAssets = <String, String>{
+  'almaty-kok-zhailau': 'assets/images/trails/kok_zhailau.jpg',
+  'almaty-furmanov': 'assets/images/trails/furmanov_peak.jpg',
+};
+
+String? _trailPhotoAsset(Trail trail) => _trailPhotoAssets[trail.id];
+
+Widget _trailPhotoFallback(BuildContext context) => ColoredBox(
+  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+  child: Center(
+    child: Icon(
+      Icons.landscape_outlined,
+      size: 42,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  ),
+);
+
+class _TrailPhoto extends StatelessWidget {
+  const _TrailPhoto({required this.trail, required this.height});
+
+  final Trail trail;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = _trailPhotoAsset(trail);
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: asset == null
+          ? _trailPhotoFallback(context)
+          : Image.asset(
+              asset,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => _trailPhotoFallback(context),
+            ),
+    );
+  }
+}
+
 class TrailsScreen extends StatefulWidget {
   const TrailsScreen({super.key});
   @override
@@ -185,46 +226,65 @@ class TrailTile extends StatelessWidget {
           builder: (_) => TrailDetailsScreen(trail: trail),
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.terrain, color: _forest),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    trail.name,
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.bold),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+            child: _TrailPhoto(trail: trail, height: 104),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.terrain, color: _forest, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          trail.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      const Icon(Icons.chevron_right),
+                    ],
                   ),
-                ),
-                const Icon(Icons.chevron_right),
-              ],
+                  Text(
+                    trail.category,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 3),
+                  Expanded(
+                    child: Text(
+                      trail.description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 2,
+                    children: [
+                      if (trail.distanceKm != null)
+                        Text('${trail.distanceKm!.toStringAsFixed(1)} km'),
+                      if (trail.elevationGainM != null)
+                        Text('${trail.elevationGainM!.round()} m ascent'),
+                      if (trail.difficulty != null) Text(trail.difficulty!),
+                    ],
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 5),
-            Text(trail.category, style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 8),
-            Text(
-              trail.description,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const Spacer(),
-            Wrap(
-              spacing: 14,
-              children: [
-                if (trail.distanceKm != null)
-                  Text('${trail.distanceKm!.toStringAsFixed(1)} km'),
-                if (trail.elevationGainM != null)
-                  Text('${trail.elevationGainM!.round()} m ascent'),
-                if (trail.difficulty != null) Text(trail.difficulty!),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
@@ -233,7 +293,7 @@ class TrailTile extends StatelessWidget {
 class TrailDetailsScreen extends StatefulWidget {
   const TrailDetailsScreen({
     required this.trail,
-    this.showMapTiles = !Env.useFakes,
+    this.showMapTiles = true,
     super.key,
   });
   final Trail trail;
@@ -319,6 +379,14 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: _TrailPhoto(
+              trail: trail,
+              height: MediaQuery.sizeOf(context).width >= 700 ? 280 : 210,
+            ),
+          ),
+          const SizedBox(height: 16),
           Text(trail.name, style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 8),
           Text(trail.category, style: Theme.of(context).textTheme.titleMedium),
@@ -358,7 +426,6 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
                 subtitle: Text(trail.routeContext!),
               ),
             ),
-          TrailMapView(trail: trail, showTiles: widget.showMapTiles),
           if (_geometryLoading)
             const Card(
               child: ListTile(
@@ -380,6 +447,7 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
                 ),
               ),
             ),
+          TrailMapView(trail: trail, showTiles: widget.showMapTiles),
           if (!_geometryLoading &&
               !_geometryUnavailable &&
               trail.geometrySegments.isEmpty)
@@ -593,11 +661,7 @@ class TrailMapView extends StatelessWidget {
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   static const tileUserAgentPackageName = 'kz.bekzat.hike_mate';
 
-  const TrailMapView({
-    required this.trail,
-    this.showTiles = !Env.useFakes,
-    super.key,
-  });
+  const TrailMapView({required this.trail, this.showTiles = true, super.key});
   final Trail trail;
   final bool showTiles;
 
@@ -630,6 +694,9 @@ class TrailMapView extends StatelessWidget {
                 initialCenter: LatLng(trail.latitude, trail.longitude),
                 initialZoom: 13,
                 initialCameraFit: cameraFit,
+                backgroundColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest,
               ),
               children: [
                 if (showTiles)
