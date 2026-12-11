@@ -184,10 +184,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final scrollPosition = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    scrollPosition.jumpTo(0);
+    await tester.pumpAndSettle();
     expect(find.text('Kok Zhailau OSM way'), findsOneWidget);
-    expect(find.text('Distance  12.3 km'), findsOneWidget);
+    expect(find.text('12.3 km'), findsOneWidget);
     expect(find.text('Loading route geometry'), findsNothing);
     expect(find.text('Route geometry unavailable'), findsNothing);
+    scrollPosition.jumpTo(200);
+    await tester.pumpAndSettle();
     final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
     expect(layer.polylines, hasLength(2));
     expect(layer.polylines.first.points.first.latitude, 43.10);
@@ -245,7 +252,7 @@ void main() {
       expect(repository.requestedIds, ['osm:way:1104366198']);
       expect(find.text('Kok Zhailau OSM way'), findsOneWidget);
       expect(find.text('Original search metadata'), findsOneWidget);
-      expect(find.text('Distance  12.3 km'), findsOneWidget);
+      expect(find.text('12.3 km'), findsOneWidget);
       expect(find.text('Route geometry unavailable'), findsOneWidget);
       expect(find.textContaining('location marker'), findsOneWidget);
       await tester.drag(find.byType(ListView).first, const Offset(0, -200));
@@ -283,7 +290,7 @@ void main() {
     );
   });
 
-  testWidgets('curated destination cards include landscape photo or fallback', (
+  testWidgets('curated cards show category icons and trail information only', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -293,7 +300,7 @@ void main() {
             child: Column(
               children: [
                 for (final trail in FakeTrailRepository.destinations)
-                  SizedBox(height: 250, child: TrailTile(trail: trail)),
+                  SizedBox(height: 230, child: TrailTile(trail: trail)),
               ],
             ),
           ),
@@ -303,18 +310,84 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(TrailTile), findsNWidgets(9));
-    expect(find.byType(Image), findsNWidgets(2));
-    expect(find.byIcon(Icons.landscape_outlined), findsNWidgets(7));
-    expect(tester.widget<Image>(find.byType(Image).first).fit, BoxFit.cover);
+    expect(find.byType(Image), findsNothing);
+    expect(find.byIcon(Icons.terrain), findsNWidgets(3));
+    expect(find.byIcon(Icons.water_drop_outlined), findsNWidgets(3));
+    expect(find.byIcon(Icons.water_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.landscape_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+    expect(find.text('Kok-Zhailau Plateau'), findsOneWidget);
+    expect(find.text('5.7 km'), findsOneWidget);
+    expect(find.text('917 m ascent'), findsOneWidget);
+    expect(find.text('Moderate–Hard'), findsOneWidget);
+  });
+
+  testWidgets('route card categories have walking and path icons', (
+    tester,
+  ) async {
+    Trail categoryTrail(String category) => Trail(
+      id: 'test-${category.toLowerCase().replaceAll(' ', '-')}',
+      name: category,
+      category: category,
+      description: 'A test route category.',
+      latitude: 43.1,
+      longitude: 77.0,
+    );
 
     await tester.pumpWidget(
-      _detailsApp(
-        FakeTrailRepository.destinations.first,
-        _GeometryTrailRepository(),
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              for (final category in const [
+                'Hiking route',
+                'Foot route',
+                'Mapped path segment',
+              ])
+                SizedBox(
+                  height: 150,
+                  child: TrailTile(trail: categoryTrail(category)),
+                ),
+            ],
+          ),
+        ),
       ),
     );
-    expect(find.byType(Image), findsOneWidget);
-    expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.cover);
+
+    expect(find.byIcon(Icons.hiking), findsOneWidget);
+    expect(find.byIcon(Icons.directions_walk_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.route_outlined), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+  });
+
+  testWidgets('destination cards fit narrow and wide layouts without images', (
+    tester,
+  ) async {
+    Future<void> renderAtWidth(double width) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(size: Size(width, 800)),
+            child: Scaffold(
+              body: SizedBox(
+                height: 220,
+                child: TrailTile(trail: FakeTrailRepository.destinations.first),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await renderAtWidth(390);
+    expect(find.byType(Image), findsNothing);
+    expect(find.byIcon(Icons.landscape_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await renderAtWidth(1280);
+    expect(find.byType(Image), findsNothing);
+    expect(find.byIcon(Icons.landscape_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('detail explains when the curated pin has no mapped track', (
@@ -344,25 +417,62 @@ void main() {
       ),
     );
 
-    await tester.scrollUntilVisible(
-      find.textContaining('No mapped route track was found.'),
-      100,
+    expect(find.byType(ListView), findsOneWidget);
+    expect(find.byType(Scrollable), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    expect(find.text('Kok-Zhailau Plateau'), findsOneWidget);
+    expect(find.text('Plateau'), findsOneWidget);
+    expect(find.byIcon(Icons.landscape_outlined), findsOneWidget);
+    expect(find.text('5.7 km'), findsOneWidget);
+    expect(find.text('917 m ascent'), findsOneWidget);
+    expect(
+      find.textContaining('A broad mountain plateau between'),
+      findsOneWidget,
     );
+    final noTrackMessage = find.textContaining(
+      'No mapped route track was found.',
+    );
+    for (
+      var attempt = 0;
+      attempt < 5 && noTrackMessage.evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+    }
+    await tester.scrollUntilVisible(noTrackMessage, 100);
     expect(
       find.textContaining('No mapped route track was found.'),
       findsOneWidget,
     );
     expect(find.byType(MarkerLayer), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('Demo forecast — not live data'),
-      120,
-    );
+    final demoForecast = find.text('Demo forecast — not live data');
+    for (
+      var attempt = 0;
+      attempt < 5 && demoForecast.evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+    }
+    await tester.scrollUntilVisible(demoForecast, 120);
     expect(find.text('Demo forecast — not live data'), findsOneWidget);
     expect(find.text('Weather data by Open-Meteo.com'), findsOneWidget);
     expect(
       find.textContaining('Forecast is for this location.'),
       findsOneWidget,
     );
+    final planButton = find.text('Plan a trip');
+    for (
+      var attempt = 0;
+      attempt < 5 && planButton.evaluate().isEmpty;
+      attempt++
+    ) {
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pumpAndSettle();
+    }
+    await tester.scrollUntilVisible(planButton, 120);
+    expect(planButton, findsOneWidget);
   });
 
   testWidgets(

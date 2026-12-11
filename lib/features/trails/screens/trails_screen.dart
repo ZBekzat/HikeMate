@@ -20,43 +20,44 @@ import '../state/trails_model.dart';
 
 const _forest = Color(0xFF173F35);
 
-const _trailPhotoAssets = <String, String>{
-  'almaty-kok-zhailau': 'assets/images/trails/kok_zhailau.jpg',
-  'almaty-furmanov': 'assets/images/trails/furmanov_peak.jpg',
-};
+IconData _trailCategoryIcon(String category) =>
+    switch (category.toLowerCase()) {
+      'peak' => Icons.terrain,
+      'waterfall' => Icons.water_drop_outlined,
+      'lake' => Icons.water_outlined,
+      'plateau' => Icons.landscape_outlined,
+      'viewpoint' => Icons.visibility_outlined,
+      'hiking route' => Icons.hiking,
+      'foot route' => Icons.directions_walk_outlined,
+      'mapped path segment' => Icons.route_outlined,
+      _ => Icons.terrain,
+    };
 
-String? _trailPhotoAsset(Trail trail) => _trailPhotoAssets[trail.id];
+class _TrailMetric extends StatelessWidget {
+  const _TrailMetric({required this.icon, required this.label});
 
-Widget _trailPhotoFallback(BuildContext context) => ColoredBox(
-  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-  child: Center(
-    child: Icon(
-      Icons.landscape_outlined,
-      size: 42,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-  ),
-);
-
-class _TrailPhoto extends StatelessWidget {
-  const _TrailPhoto({required this.trail, required this.height});
-
-  final Trail trail;
-  final double height;
+  final IconData icon;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    final asset = _trailPhotoAsset(trail);
-    return SizedBox(
-      width: double.infinity,
-      height: height,
-      child: asset == null
-          ? _trailPhotoFallback(context)
-          : Image.asset(
-              asset,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _trailPhotoFallback(context),
-            ),
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer.withValues(alpha: 0.65),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: colors.onSecondaryContainer),
+            const SizedBox(width: 5),
+            Text(label, style: Theme.of(context).textTheme.labelSmall),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -193,7 +194,9 @@ class _TrailsScreenState extends State<TrailsScreen> {
                                     crossAxisCount: constraints.maxWidth >= 600
                                         ? 2
                                         : 1,
-                                    mainAxisExtent: 250,
+                                    mainAxisExtent: constraints.maxWidth >= 600
+                                        ? 240
+                                        : 220,
                                     crossAxisSpacing: 14,
                                     mainAxisSpacing: 14,
                                   ),
@@ -226,65 +229,82 @@ class TrailTile extends StatelessWidget {
           builder: (_) => TrailDetailsScreen(trail: trail),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-            child: _TrailPhoto(trail: trail, height: 104),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 9, 14, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Icon(Icons.terrain, color: _forest, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          trail.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right),
-                    ],
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  Text(
-                    trail.category,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 3),
-                  Expanded(
-                    child: Text(
-                      trail.description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                  child: SizedBox.square(
+                    dimension: 46,
+                    child: Icon(
+                      _trailCategoryIcon(trail.category),
+                      color: Theme.of(context).colorScheme.primary,
                     ),
                   ),
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 2,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (trail.distanceKm != null)
-                        Text('${trail.distanceKm!.toStringAsFixed(1)} km'),
-                      if (trail.elevationGainM != null)
-                        Text('${trail.elevationGainM!.round()} m ascent'),
-                      if (trail.difficulty != null) Text(trail.difficulty!),
+                      Text(
+                        trail.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      Text(
+                        trail.category,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
-                ],
-              ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              trail.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 7,
+              runSpacing: 5,
+              children: [
+                if (trail.distanceKm != null)
+                  _TrailMetric(
+                    icon: Icons.route_outlined,
+                    label: '${trail.distanceKm!.toStringAsFixed(1)} km',
+                  ),
+                if (trail.elevationGainM != null)
+                  _TrailMetric(
+                    icon: Icons.trending_up,
+                    label: '${trail.elevationGainM!.round()} m ascent',
+                  ),
+                if (trail.difficulty != null)
+                  _TrailMetric(
+                    icon: Icons.speed_outlined,
+                    label: trail.difficulty!,
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -379,45 +399,91 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: _TrailPhoto(
-              trail: trail,
-              height: MediaQuery.sizeOf(context).width >= 700 ? 280 : 210,
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: SizedBox.square(
+                          dimension: 54,
+                          child: Icon(
+                            _trailCategoryIcon(trail.category),
+                            size: 28,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              trail.name,
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              trail.category,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (trail.distanceKm != null ||
+                      trail.elevationGainM != null ||
+                      trail.difficulty != null ||
+                      trail.network != null) ...[
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (trail.distanceKm != null)
+                          _TrailMetric(
+                            icon: Icons.route_outlined,
+                            label: '${trail.distanceKm!.toStringAsFixed(1)} km',
+                          ),
+                        if (trail.elevationGainM != null)
+                          _TrailMetric(
+                            icon: Icons.trending_up,
+                            label: '${trail.elevationGainM!.round()} m ascent',
+                          ),
+                        if (trail.difficulty != null)
+                          _TrailMetric(
+                            icon: Icons.speed_outlined,
+                            label: trail.difficulty!,
+                          ),
+                        if (trail.network != null)
+                          _TrailMetric(
+                            icon: Icons.hub_outlined,
+                            label: trail.network!,
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
-          Text(trail.name, style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 8),
-          Text(trail.category, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 12),
           Text(trail.description),
           const SizedBox(height: 18),
-          if (trail.distanceKm != null ||
-              trail.elevationGainM != null ||
-              trail.difficulty != null ||
-              trail.network != null)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Wrap(
-                  spacing: 18,
-                  runSpacing: 12,
-                  children: [
-                    if (trail.distanceKm != null)
-                      Text(
-                        'Distance  ${trail.distanceKm!.toStringAsFixed(1)} km',
-                      ),
-                    if (trail.elevationGainM != null)
-                      Text('Ascent  ${trail.elevationGainM!.round()} m'),
-                    if (trail.difficulty != null)
-                      Text('Difficulty  ${trail.difficulty}'),
-                    if (trail.network != null)
-                      Text('Network  ${trail.network}'),
-                  ],
-                ),
-              ),
-            ),
           if (trail.routeContext != null)
             Card(
               child: ListTile(
