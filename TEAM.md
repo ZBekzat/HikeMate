@@ -22,13 +22,13 @@ Both participants are responsible for reviewing the full application architectur
 ### Public trail catalogue
 
 - **Provider:** OpenStreetMap Overpass API.
-- **Interpreter endpoint:** `https://overpass-api.de/api/interpreter`.
-- **Query:** `POST https://overpass-api.de/api/interpreter` with URL-encoded `data=<Overpass QL>`, matching named `route=hiking|foot` relations and named `highway=path|footway|track|steps` ways.
+- **Interpreter endpoint:** `https://maps.vk.com/osm/tools/overpass/api/interpreter` (host `maps.vk.com`, path configurable with `OVERPASS_ENDPOINT_PATH`).
+- **Query:** `POST` to the configured interpreter path with URL-encoded `data=<Overpass QL>`, matching named `route=hiking|foot` relations and named `highway=path|footway|track|steps` ways.
 - **Search behavior:** 700 ms debounce, at least two characters, a maximum 80-character query, escaped regex input, server-side matching across `name`, `name:ru`, `name:kk` and `alt_name`.
-- **Area and limits:** Almaty/Ile-Alatau bounding box `(42.95,76.80,43.25,77.25)`, 25-second Overpass query timeout, 50-object output cap.
+- **Area and limits:** empty query returns the nine curated destinations without HTTP. A known destination/alias queries a clamped `(±0.04° latitude, ±0.06° longitude)` box around that destination inside `(42.95,76.80,43.25,77.25)`. Other text gets one bounded central Almaty box `(43.06,76.97,43.14,77.07)`; it does not trigger a full-region query or parallel tile scan. Requests use a 25-second server timeout and 50-object output cap.
 - **Mapping:** relation member geometry is kept in separate ordered segments; a `backward` role reverses only that member. Named ways are shown as mapped path segments, not assumed complete routes. Curated anchors stay available when mapped geometry is missing.
 - **Model conversion:** OSM tags populate typed Trail fields; valid `distance`/`length`, `ascent`, `sac_scale`, `difficulty` and `network` tags are parsed when present. Missing values stay null and weather stays null.
-- **Usage:** avoid duplicate traffic, identify OSM tiles with `kz.bekzat.hike_mate`, respect server caching headers, and do not prefetch tiles.
+- **Usage:** 700 ms client debounce; retain curated destinations on request failure; no automatic retry. Broad full-region queries were observed to time out. Identify OSM tiles with `kz.bekzat.hike_mate`, respect server caching headers, and do not prefetch tiles.
 
 ### Weather
 

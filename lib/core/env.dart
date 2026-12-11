@@ -1,7 +1,12 @@
 abstract final class Env {
   static const String overpassHost = String.fromEnvironment(
     'OVERPASS_HOST',
-    defaultValue: 'overpass-api.de',
+    defaultValue: 'maps.vk.com',
+  );
+
+  static const String overpassPath = String.fromEnvironment(
+    'OVERPASS_ENDPOINT_PATH',
+    defaultValue: '/osm/tools/overpass/api/interpreter',
   );
 
   static const String openMeteoHost = String.fromEnvironment(

@@ -13,6 +13,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-kok-zhailau',
       name: 'Kok-Zhailau Plateau',
       category: 'Plateau',
+      nameRu: 'Кок-Жайляу',
+      nameKk: 'Көкжайлау',
+      altName: 'Kok Zhailau',
       description: 'A broad mountain plateau between the Small and Big Almaty gorges, also known locally as Kөкжайлау.',
       latitude: 43.14239,
       longitude: 77.00433,
@@ -25,6 +28,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-furmanov',
       name: 'Furmanov Peak',
       category: 'Peak',
+      nameRu: 'Пик Фурманова',
+      nameKk: 'Фурманов шыңы',
+      altName: 'Furmanov',
       description: 'A popular summit above Medeu with wide views over the city and surrounding ranges. Summit elevation is about 3,053 m.',
       latitude: 43.14990,
       longitude: 77.11567,
@@ -38,6 +44,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-butakovsky',
       name: 'Butakovsky Waterfall',
       category: 'Waterfall',
+      nameRu: 'Бутаковский водопад',
+      nameKk: 'Бутаков сарқырамасы',
+      altName: 'Butakovka Waterfall',
       description:
           'A waterfall in Butakovka Gorge, with a cascade about 30 m high.',
       latitude: 43.17231,
@@ -52,6 +61,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-gorelnik',
       name: 'Gorelnik Upper Waterfall',
       category: 'Waterfall',
+      nameRu: 'Верхний водопад Горельник',
+      nameKk: 'Горельник жоғарғы сарқырамасы',
+      altName: 'Gorelnik Waterfall',
       description: 'The upper waterfall in Gorelnik side valley; the falls are around 2,400–2,500 m elevation.',
       latitude: 43.12051,
       longitude: 77.05399,
@@ -65,6 +77,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-kimasar',
       name: 'Kimasar Waterfall',
       category: 'Waterfall',
+      nameRu: 'Водопад Кимасар',
+      nameKk: 'Қимасар сарқырамасы',
+      altName: 'Waterfall of Wishes',
       description: 'A small waterfall in Kimasar Gorge, also called the Waterfall of Wishes; about 5 m high.',
       latitude: 43.15810,
       longitude: 77.09825,
@@ -75,6 +90,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-big-almaty-lake',
       name: 'Big Almaty Lake',
       category: 'Lake',
+      nameRu: 'Большое Алматинское озеро',
+      nameKk: 'Үлкен Алматы көлі',
+      altName: 'BAO',
       description: 'A high-altitude lake in the Big Almaty Gorge, at about 2,511 m elevation. Route distance depends on current access and trailhead.',
       latitude: 43.04661,
       longitude: 76.98357,
@@ -84,6 +102,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-kumbel',
       name: 'Kumbel Peak',
       category: 'Peak',
+      nameRu: 'Пик Кумбель',
+      nameKk: 'Күмбел шыңы',
+      altName: 'Kumbel',
       description:
           'A high summit in the Kok-Zhailau range, about 3,280 m elevation.',
       latitude: 43.12016,
@@ -98,6 +119,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-three-brothers',
       name: 'Three Brothers Viewpoint',
       category: 'Viewpoint',
+      nameRu: 'Три брата',
+      nameKk: 'Үш ағайынды',
+      altName: 'Three Brothers',
       description: 'A trio of rocky formations and viewpoint at about 2,860 m elevation.',
       latitude: 43.127825,
       longitude: 77.013213,
@@ -107,6 +131,9 @@ class FakeTrailRepository implements TrailRepository {
       id: 'almaty-panorama',
       name: 'Panorama Peak',
       category: 'Peak',
+      nameRu: 'Пик Панорама',
+      nameKk: 'Панорама шыңы',
+      altName: 'Panorama',
       description: 'A high viewpoint above Medeu, with a summit elevation of about 3,260 m.',
       latitude: 43.142875,
       longitude: 77.116720,
@@ -127,6 +154,9 @@ class FakeTrailRepository implements TrailRepository {
     return destinations
         .where((trail) {
           return trail.name.toLowerCase().contains(q) ||
+              trail.nameRu?.toLowerCase().contains(q) == true ||
+              trail.nameKk?.toLowerCase().contains(q) == true ||
+              trail.altName?.toLowerCase().contains(q) == true ||
               trail.searchAliases.any(
                 (alias) => alias.toLowerCase().contains(q),
               );

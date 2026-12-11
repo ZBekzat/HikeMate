@@ -26,9 +26,18 @@ class PendingTrailRepository implements TrailRepository {
 
 class QueryControlledTrailRepository implements TrailRepository {
   final requests = <String, Completer<List<Trail>>>{};
+  final requestStarted = <String, Completer<void>>{};
+
+  Future<void> waitForRequest(String query) =>
+      requestStarted.putIfAbsent(query, Completer<void>.new).future;
+
   @override
-  Future<List<Trail>> getTrails({String query = ''}) =>
-      requests.putIfAbsent(query, Completer<List<Trail>>.new).future;
+  Future<List<Trail>> getTrails({String query = ''}) {
+    final signal = requestStarted.putIfAbsent(query, Completer<void>.new);
+    if (!signal.isCompleted) signal.complete();
+    return requests.putIfAbsent(query, Completer<List<Trail>>.new).future;
+  }
+
   @override
   Future<Trail?> getTrailById(String id) async => null;
   @override
@@ -77,22 +86,41 @@ void main() {
       () async {
         final repository = QueryControlledTrailRepository();
         final model = TrailsModel(repository, searchDebounce: Duration.zero);
+        final newerSettled = Completer<void>();
+        void listener() {
+          if (!model.loading &&
+              model.trails.length == 1 &&
+              !newerSettled.isCompleted) {
+            newerSettled.complete();
+          }
+        }
 
-        model.search('older');
-        await Future<void>.delayed(const Duration(milliseconds: 1));
-        model.search('newer');
-        await Future<void>.delayed(const Duration(milliseconds: 1));
-        final newerTrail = FakeTrailRepository.destinations.last;
-        repository.requests['newer']!.complete([newerTrail]);
-        await Future<void>.delayed(const Duration(milliseconds: 1));
-        repository.requests['older']!.complete(
-          FakeTrailRepository.destinations,
-        );
-        await Future<void>.delayed(const Duration(milliseconds: 1));
+        model.addListener(listener);
 
-        expect(model.trails, [newerTrail]);
-        expect(model.loading, isFalse);
-        model.dispose();
+        try {
+          model.search('older');
+          await repository.waitForRequest('older');
+
+          model.search('newer');
+          // Let the zero-duration debounce fire. The newer request must queue
+          // behind the older repository call that is still pending.
+          await Future<void>.delayed(Duration.zero);
+          expect(repository.requestStarted.containsKey('newer'), isFalse);
+
+          final newerTrail = FakeTrailRepository.destinations.last;
+          repository.requests['older']!.complete(
+            FakeTrailRepository.destinations,
+          );
+          await repository.waitForRequest('newer');
+          repository.requests['newer']!.complete([newerTrail]);
+          await newerSettled.future;
+
+          expect(model.trails, [newerTrail]);
+          expect(model.loading, isFalse);
+        } finally {
+          model.removeListener(listener);
+          model.dispose();
+        }
       },
     );
     test('model exposes repository error', () async {

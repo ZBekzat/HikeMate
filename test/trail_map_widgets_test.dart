@@ -57,6 +57,27 @@ class _RetryTrailRepository implements TrailRepository {
   Future<WeatherSummary?> getWeather(String trailId) async => null;
 }
 
+class _GeometryTrailRepository implements TrailRepository {
+  _GeometryTrailRepository({this.pendingDetail, this.failure});
+  final Completer<Trail?>? pendingDetail;
+  final Object? failure;
+  final List<String> requestedIds = [];
+
+  @override
+  Future<List<Trail>> getTrails({String query = ''}) async => const [];
+
+  @override
+  Future<Trail?> getTrailById(String id) {
+    requestedIds.add(id);
+    if (failure != null) return Future<Trail?>.error(failure!);
+    if (pendingDetail != null) return pendingDetail!.future;
+    return Future<Trail?>.value(null);
+  }
+
+  @override
+  Future<WeatherSummary?> getWeather(String trailId) async => null;
+}
+
 Trail _trail({List<List<GeoPoint>>? segments}) => Trail(
   id: 'osm:relation:4',
   name: 'Mapped ridge route',
@@ -70,8 +91,38 @@ Trail _trail({List<List<GeoPoint>>? segments}) => Trail(
   osmId: 4,
 );
 
+Trail _wayTrail({List<List<GeoPoint>>? segments, bool detail = false}) => Trail(
+  id: 'osm:way:1104366198',
+  name: detail ? 'Hydrated way response' : 'Kok Zhailau OSM way',
+  category: 'Mapped path segment',
+  description: detail ? 'Detail response metadata' : 'Original search metadata',
+  latitude: 43.14239,
+  longitude: 77.00433,
+  geometry: segments?.length == 1 ? segments!.single : const [],
+  geometrySegments: segments,
+  distanceKm: detail ? null : 12.3,
+  osmType: 'way',
+  osmId: 1104366198,
+);
+
 Widget _mapApp(Trail trail) => MaterialApp(
   home: Scaffold(body: TrailMapView(trail: trail, showTiles: false)),
+);
+
+Widget _detailsApp(Trail trail, TrailRepository repository) => MultiProvider(
+  providers: [
+    Provider<WeatherRepository>.value(value: const FakeWeatherRepository()),
+    ChangeNotifierProvider(
+      create: (_) => AuthModel(FakeAuthRepository(MemoryTokenStore())),
+    ),
+    ChangeNotifierProvider(
+      create: (_) => TripsModel(FakeTripRepository(initial: []))..load(),
+    ),
+    ChangeNotifierProvider(create: (_) => TrailsModel(repository)..load()),
+  ],
+  child: MaterialApp(
+    home: TrailDetailsScreen(trail: trail, showMapTiles: false),
+  ),
 );
 
 void main() {
@@ -107,6 +158,96 @@ void main() {
     expect(layer.polylines.first.points.last.latitude, 43.02);
     expect(layer.polylines.last.points.first.latitude, 43.04);
   });
+
+  testWidgets('search way hydrates exact ID geometry and renders segments', (
+    tester,
+  ) async {
+    final pending = Completer<Trail?>();
+    final repository = _GeometryTrailRepository(pendingDetail: pending);
+    final searchResult = _wayTrail();
+    await tester.pumpWidget(_detailsApp(searchResult, repository));
+
+    expect(repository.requestedIds, ['osm:way:1104366198']);
+    expect(find.text('Loading route geometry'), findsOneWidget);
+    expect(find.byType(MarkerLayer), findsOneWidget);
+
+    pending.complete(
+      _wayTrail(
+        detail: true,
+        segments: const [
+          [GeoPoint(43.10, 77.00), GeoPoint(43.11, 77.01)],
+          [GeoPoint(43.12, 77.02), GeoPoint(43.13, 77.03)],
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kok Zhailau OSM way'), findsOneWidget);
+    expect(find.text('Distance  12.3 km'), findsOneWidget);
+    expect(find.text('Loading route geometry'), findsNothing);
+    expect(find.text('Route geometry unavailable'), findsNothing);
+    final layer = tester.widget<PolylineLayer>(find.byType(PolylineLayer));
+    expect(layer.polylines, hasLength(2));
+    expect(layer.polylines.first.points.first.latitude, 43.10);
+    expect(layer.polylines.last.points.last.latitude, 43.13);
+
+    // Rebuilding the screen must not start another detail lookup.
+    await tester.pumpWidget(_detailsApp(searchResult, repository));
+    expect(repository.requestedIds, ['osm:way:1104366198']);
+  });
+
+  testWidgets('way that already has geometry does not fetch it again', (
+    tester,
+  ) async {
+    final repository = _GeometryTrailRepository();
+    await tester.pumpWidget(
+      _detailsApp(
+        _wayTrail(
+          segments: const [
+            [GeoPoint(43.10, 77.00), GeoPoint(43.11, 77.01)],
+          ],
+        ),
+        repository,
+      ),
+    );
+
+    expect(repository.requestedIds, isEmpty);
+    expect(find.byType(PolylineLayer), findsOneWidget);
+  });
+
+  testWidgets('curated destination does not request route geometry', (
+    tester,
+  ) async {
+    final repository = _GeometryTrailRepository();
+    await tester.pumpWidget(
+      _detailsApp(FakeTrailRepository.destinations.first, repository),
+    );
+
+    expect(repository.requestedIds, isEmpty);
+    expect(find.byType(MarkerLayer), findsOneWidget);
+    expect(find.byType(PolylineLayer), findsNothing);
+  });
+
+  testWidgets(
+    'failed way hydration preserves metadata and does not draw a line',
+    (tester) async {
+      final repository = _GeometryTrailRepository(
+        failure: Exception('offline'),
+      );
+      final searchResult = _wayTrail();
+      await tester.pumpWidget(_detailsApp(searchResult, repository));
+      await tester.pumpAndSettle();
+
+      expect(repository.requestedIds, ['osm:way:1104366198']);
+      expect(find.text('Kok Zhailau OSM way'), findsOneWidget);
+      expect(find.text('Original search metadata'), findsOneWidget);
+      expect(find.text('Distance  12.3 km'), findsOneWidget);
+      expect(find.text('Route geometry unavailable'), findsOneWidget);
+      expect(find.textContaining('location marker'), findsOneWidget);
+      expect(find.byType(MarkerLayer), findsOneWidget);
+      expect(find.byType(PolylineLayer), findsNothing);
+    },
+  );
 
   testWidgets('curated destination without geometry keeps a marker', (
     tester,

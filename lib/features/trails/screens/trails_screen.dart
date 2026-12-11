@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -9,9 +11,11 @@ import '../../../core/widgets/common_views.dart';
 import '../../trips/screens/trips_screen.dart';
 import '../../trips/state/trips_model.dart';
 import '../models/trail.dart';
+import '../data/trail_repository.dart';
 import '../models/weather_forecast.dart';
 import '../data/weather_repository.dart';
 import '../state/trail_weather_model.dart';
+import '../data/overpass_trail_repository.dart';
 import '../state/trails_model.dart';
 
 const _forest = Color(0xFF173F35);
@@ -69,6 +73,13 @@ class _TrailsScreenState extends State<TrailsScreen> {
               ),
             ),
           ),
+          if (!Env.useFakes)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+              child: Text(
+                'Online route searches use a small destination area or a limited central Almaty area.',
+              ),
+            ),
           FilterRow(
             values: const [
               'All',
@@ -87,10 +98,10 @@ class _TrailsScreenState extends State<TrailsScreen> {
           Expanded(
             child: Consumer<TrailsModel>(
               builder: (context, model, _) {
-                if (model.loading) {
+                if (model.loading && model.trails.isEmpty) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (model.error != null) {
+                if (model.error != null && model.trails.isEmpty) {
                   return ErrorPanel(
                     message: model.error ?? 'Could not load destinations.',
                     retry: model.load,
@@ -102,28 +113,55 @@ class _TrailsScreenState extends State<TrailsScreen> {
                           category == 'All' || trail.category == category,
                     )
                     .toList();
-                if (trails.isEmpty) {
-                  return EmptyPanel(
-                    message: model.query.trim().length == 1
-                        ? 'Type at least two characters to search.'
-                        : 'No destinations match your search.',
-                    action: 'Clear search',
-                    onPressed: () {
-                      search.clear();
-                      model.clearSearch();
-                    },
-                  );
-                }
-                return GridView.builder(
-                  padding: const EdgeInsets.all(14),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: constraints.maxWidth >= 600 ? 2 : 1,
-                    mainAxisExtent: 250,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                  ),
-                  itemCount: trails.length,
-                  itemBuilder: (context, i) => TrailTile(trail: trails[i]),
+                return Column(
+                  children: [
+                    if (model.loading) const LinearProgressIndicator(),
+                    if (model.error != null)
+                      MaterialBanner(
+                        content: Text(model.error!),
+                        actions: [
+                          TextButton(
+                            onPressed: model.load,
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    Expanded(
+                      child: trails.isEmpty
+                          ? EmptyPanel(
+                              message: model.query.trim().length == 1
+                                  ? 'Type at least two characters to search.'
+                                  : (!Env.useFakes &&
+                                            model.query.trim().isNotEmpty &&
+                                            OverpassTrailRepository.matchingDestination(
+                                                  model.query,
+                                                ) ==
+                                                null
+                                        ? 'No routes matched in the limited central Almaty search area. Try a curated destination name or alias.'
+                                        : 'No destinations match your search.'),
+                              action: 'Clear search',
+                              onPressed: () {
+                                search.clear();
+                                model.clearSearch();
+                              },
+                            )
+                          : GridView.builder(
+                              padding: const EdgeInsets.all(14),
+                              gridDelegate:
+                                  SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: constraints.maxWidth >= 600
+                                        ? 2
+                                        : 1,
+                                    mainAxisExtent: 250,
+                                    crossAxisSpacing: 14,
+                                    mainAxisSpacing: 14,
+                                  ),
+                              itemCount: trails.length,
+                              itemBuilder: (context, i) =>
+                                  TrailTile(trail: trails[i]),
+                            ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -192,7 +230,7 @@ class TrailTile extends StatelessWidget {
   );
 }
 
-class TrailDetailsScreen extends StatelessWidget {
+class TrailDetailsScreen extends StatefulWidget {
   const TrailDetailsScreen({
     required this.trail,
     this.showMapTiles = !Env.useFakes,
@@ -200,81 +238,182 @@ class TrailDetailsScreen extends StatelessWidget {
   });
   final Trail trail;
   final bool showMapTiles;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Destination details')),
-    body: ListView(
-      padding: const EdgeInsets.all(20),
-      children: [
-        Text(trail.name, style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 8),
-        Text(trail.category, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 12),
-        Text(trail.description),
-        const SizedBox(height: 18),
-        if (trail.distanceKm != null ||
-            trail.elevationGainM != null ||
-            trail.difficulty != null ||
-            trail.network != null)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Wrap(
-                spacing: 18,
-                runSpacing: 12,
-                children: [
-                  if (trail.distanceKm != null)
-                    Text(
-                      'Distance  ${trail.distanceKm!.toStringAsFixed(1)} km',
-                    ),
-                  if (trail.elevationGainM != null)
-                    Text('Ascent  ${trail.elevationGainM!.round()} m'),
-                  if (trail.difficulty != null)
-                    Text('Difficulty  ${trail.difficulty}'),
-                  if (trail.network != null) Text('Network  ${trail.network}'),
-                ],
-              ),
-            ),
-          ),
-        if (trail.routeContext != null)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.directions_walk_outlined),
-              title: const Text('Published route figures'),
-              subtitle: Text(trail.routeContext!),
-            ),
-          ),
-        TrailMapView(trail: trail, showTiles: showMapTiles),
-        if (trail.geometrySegments.isEmpty)
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.location_on_outlined),
-              title: const Text('Destination location'),
-              subtitle: Text(
-                'Coordinates: ${trail.latitude.toStringAsFixed(5)}, ${trail.longitude.toStringAsFixed(5)}. No mapped route track was found.',
-              ),
-            ),
-          ),
-        ChangeNotifierProvider(
-          create: (context) =>
-              TrailWeatherModel(context.read<WeatherRepository>())..load(trail),
-          child: const TrailWeatherSection(),
-        ),
-        FilledButton.icon(
-          onPressed: context.watch<TripsModel>().saving
-              ? null
-              : () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (_) => TripFormScreen(trailId: trail.id),
-                  ),
+  State<TrailDetailsScreen> createState() => _TrailDetailsScreenState();
+}
+
+class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
+  late Trail _displayTrail = widget.trail;
+  bool _geometryLoadStarted = false;
+  bool _geometryLoading = false;
+  bool _geometryUnavailable = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _loadMissingWayGeometry();
+  }
+
+  @override
+  void didUpdateWidget(covariant TrailDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trail.id != widget.trail.id) {
+      _displayTrail = widget.trail;
+      _geometryLoadStarted = false;
+      _geometryLoading = false;
+      _geometryUnavailable = false;
+      _loadMissingWayGeometry();
+    }
+  }
+
+  bool _isOsmWay(Trail trail) =>
+      trail.osmType == 'way' || trail.id.startsWith('osm:way:');
+
+  void _loadMissingWayGeometry() {
+    final trail = widget.trail;
+    if (_geometryLoadStarted ||
+        !_isOsmWay(trail) ||
+        trail.geometrySegments.isNotEmpty) {
+      return;
+    }
+    _geometryLoadStarted = true;
+    _geometryLoading = true;
+    unawaited(_hydrateGeometry(context.read<TrailsModel>().repository, trail));
+  }
+
+  Future<void> _hydrateGeometry(
+    TrailRepository repository,
+    Trail original,
+  ) async {
+    try {
+      final detailed = await repository.getTrailById(original.id);
+      if (!mounted) return;
+      if (detailed == null ||
+          detailed.id != original.id ||
+          !detailed.geometrySegments.any((segment) => segment.length >= 2)) {
+        setState(() {
+          _geometryLoading = false;
+          _geometryUnavailable = true;
+        });
+        return;
+      }
+      setState(() {
+        _geometryLoading = false;
+        _displayTrail = original.copyWithGeometryFrom(detailed);
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _geometryLoading = false;
+        _geometryUnavailable = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final trail = _displayTrail;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Destination details')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(trail.name, style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 8),
+          Text(trail.category, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          Text(trail.description),
+          const SizedBox(height: 18),
+          if (trail.distanceKm != null ||
+              trail.elevationGainM != null ||
+              trail.difficulty != null ||
+              trail.network != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Wrap(
+                  spacing: 18,
+                  runSpacing: 12,
+                  children: [
+                    if (trail.distanceKm != null)
+                      Text(
+                        'Distance  ${trail.distanceKm!.toStringAsFixed(1)} km',
+                      ),
+                    if (trail.elevationGainM != null)
+                      Text('Ascent  ${trail.elevationGainM!.round()} m'),
+                    if (trail.difficulty != null)
+                      Text('Difficulty  ${trail.difficulty}'),
+                    if (trail.network != null)
+                      Text('Network  ${trail.network}'),
+                  ],
                 ),
-          icon: const Icon(Icons.add),
-          label: const Text('Plan a trip'),
-        ),
-      ],
-    ),
-  );
+              ),
+            ),
+          if (trail.routeContext != null)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.directions_walk_outlined),
+                title: const Text('Published route figures'),
+                subtitle: Text(trail.routeContext!),
+              ),
+            ),
+          TrailMapView(trail: trail, showTiles: widget.showMapTiles),
+          if (_geometryLoading)
+            const Card(
+              child: ListTile(
+                leading: SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                title: Text('Loading route geometry'),
+                subtitle: Text('Showing the mapped way location meanwhile.'),
+              ),
+            ),
+          if (_geometryUnavailable)
+            const Card(
+              child: ListTile(
+                leading: Icon(Icons.route_outlined),
+                title: Text('Route geometry unavailable'),
+                subtitle: Text(
+                  'The mapped way line could not be loaded. Its location marker and trail details are still available.',
+                ),
+              ),
+            ),
+          if (!_geometryLoading &&
+              !_geometryUnavailable &&
+              trail.geometrySegments.isEmpty)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.location_on_outlined),
+                title: const Text('Destination location'),
+                subtitle: Text(
+                  'Coordinates: ${trail.latitude.toStringAsFixed(5)}, ${trail.longitude.toStringAsFixed(5)}. No mapped route track was found.',
+                ),
+              ),
+            ),
+          ChangeNotifierProvider(
+            create: (context) =>
+                TrailWeatherModel(context.read<WeatherRepository>())
+                  ..load(trail),
+            child: const TrailWeatherSection(),
+          ),
+          FilledButton.icon(
+            onPressed: context.watch<TripsModel>().saving
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => TripFormScreen(trailId: trail.id),
+                    ),
+                  ),
+            icon: const Icon(Icons.add),
+            label: const Text('Plan a trip'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Interactive OSM tile map with only source-provided route segments.

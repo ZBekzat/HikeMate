@@ -81,6 +81,31 @@ class Trail {
   final String? osmType;
   final int? osmId;
   final String? nameRu, nameKk, altName, sacScale;
+
+  Trail copyWithGeometryFrom(Trail source) => Trail(
+    id: id,
+    name: name,
+    category: category,
+    description: description,
+    latitude: latitude,
+    longitude: longitude,
+    geometry: source.geometry,
+    geometrySegments: source.geometrySegments,
+    distanceKm: distanceKm,
+    elevationGainM: elevationGainM,
+    difficulty: difficulty,
+    network: network,
+    weather: weather,
+    searchAliases: searchAliases,
+    routeContext: routeContext,
+    osmType: osmType,
+    osmId: osmId,
+    nameRu: nameRu,
+    nameKk: nameKk,
+    altName: altName,
+    sacScale: sacScale,
+  );
+
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,

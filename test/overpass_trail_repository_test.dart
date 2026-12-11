@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,8 +7,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hike_mate/core/api/api_client.dart';
 import 'package:hike_mate/core/api/api_exception.dart';
+import 'package:hike_mate/core/env.dart';
 import 'package:hike_mate/core/storage/secure_store.dart';
 import 'package:hike_mate/features/trails/data/overpass_trail_repository.dart';
+import 'package:hike_mate/features/trails/data/fake_trail_repository.dart';
+import 'package:hike_mate/features/trails/data/trail_repository.dart';
+import 'package:hike_mate/features/trails/models/trail.dart';
+import 'package:hike_mate/features/trails/state/trails_model.dart';
 import 'package:hike_mate/features/trips/data/fake_trip_repository.dart';
 import 'package:hike_mate/features/trips/data/trip_detail_repository.dart';
 import 'package:hike_mate/features/trips/models/trip.dart';
@@ -21,14 +27,51 @@ http.Response _json(Object body, {int status = 200}) => http.Response(
 OverpassTrailRepository _repository(
   Future<http.Response> Function(http.Request request) handler, {
   Duration timeout = const Duration(seconds: 1),
+  String endpointPath = Env.overpassPath,
 }) => OverpassTrailRepository(
   ApiClient(
     MockClient(handler),
-    host: 'overpass.test',
+    host: Env.overpassHost,
     secureStore: SecureStore(),
     timeout: timeout,
   ),
+  endpointPath: endpointPath,
 );
+
+String _destinationBounds(Trail trail) {
+  final south = (trail.latitude - 0.04).clamp(42.95, 43.25);
+  final west = (trail.longitude - 0.06).clamp(76.80, 77.25);
+  final north = (trail.latitude + 0.04).clamp(42.95, 43.25);
+  final east = (trail.longitude + 0.06).clamp(76.80, 77.25);
+  return '(${south.toStringAsFixed(5)},${west.toStringAsFixed(5)},'
+      '${north.toStringAsFixed(5)},${east.toStringAsFixed(5)})';
+}
+
+class _SerialTrailRepository implements TrailRepository {
+  int active = 0;
+  int maxActive = 0;
+  int requests = 0;
+  final first = Completer<List<Trail>>();
+
+  @override
+  Future<List<Trail>> getTrails({String query = ''}) async {
+    requests++;
+    active++;
+    if (active > maxActive) maxActive = active;
+    try {
+      if (requests == 1) return await first.future;
+      return FakeTrailRepository.destinations;
+    } finally {
+      active--;
+    }
+  }
+
+  @override
+  Future<Trail?> getTrailById(String id) async => null;
+
+  @override
+  Future<WeatherSummary?> getWeather(String trailId) async => null;
+}
 
 Map<String, Object?> _way({
   int id = 10,
@@ -282,7 +325,8 @@ void main() {
       () async {
         final repository = _repository((request) async {
           expect(request.method, 'POST');
-          expect(request.url.path, '/api/interpreter');
+          expect(request.url.host, 'maps.vk.com');
+          expect(request.url.path, '/osm/tools/overpass/api/interpreter');
           expect(
             request.headers['content-type'],
             contains('application/x-www-form-urlencoded'),
@@ -297,9 +341,22 @@ void main() {
           return _json({'elements': []});
         });
 
-        await repository.getTrails();
+        await repository.getTrails(query: 'Furmanov');
       },
     );
+
+    test('default configuration selects the verified VK interpreter', () {
+      expect(Env.overpassHost, 'maps.vk.com');
+      expect(Env.overpassPath, '/osm/tools/overpass/api/interpreter');
+    });
+
+    test('interpreter path remains configurable', () async {
+      final repository = _repository((request) async {
+        expect(request.url.path, '/custom/overpass');
+        return _json({'elements': []});
+      }, endpointPath: '/custom/overpass');
+      await repository.getTrails(query: 'Kok Zhailau');
+    });
 
     test(
       'search term is part of the Overpass name filter on the server',
@@ -313,8 +370,8 @@ void main() {
         await repository.getTrails(query: 'Furmanov');
 
         expect(sentQuery, contains('Furmanov'));
-        expect(sentQuery, contains(r'^(name(:ru|:kk)?|alt_name)$'));
-        expect(sentQuery, contains('(42.95,76.80,43.25,77.25)'));
+        expect(sentQuery, contains(r'^(name(:en|:ru|:kk)?|alt_name)$'));
+        expect(sentQuery, contains('(43.10990,77.05567,43.18990,77.17567)'));
         expect(sentQuery, contains('out body geom center 50;'));
       },
     );
@@ -329,11 +386,100 @@ void main() {
       expect(query, contains('Kimasar Waterfall'));
     });
 
+    test(
+      'empty initial search returns curated destinations without HTTP',
+      () async {
+        var requestCount = 0;
+        final repository = _repository((_) async {
+          requestCount++;
+          return _json({'elements': []});
+        });
+
+        final trails = await repository.getTrails();
+
+        expect(trails, hasLength(9));
+        expect(
+          trails.map((trail) => trail.id),
+          FakeTrailRepository.destinations.map((trail) => trail.id),
+        );
+        expect(requestCount, 0);
+      },
+    );
+
+    test('Kok Zhailau aliases build a small destination-centered filter', () {
+      final trail = OverpassTrailRepository.matchingDestination('Kok Zhailau');
+      expect(trail?.id, 'almaty-kok-zhailau');
+      final query = OverpassTrailRepository.buildQuery('Kok Zhailau');
+      expect(query, contains('(43.10239,76.94433,43.18239,77.06433)'));
+      expect(query, contains('Kok-Zhailau Plateau'));
+      expect(query, contains('Кок-Жайляу'));
+      expect(query, contains('Көкжайлау'));
+      expect(query, contains('Kok Zhailau'));
+      expect(query, contains(r'^(name(:en|:ru|:kk)?|alt_name)$'));
+      expect(query, contains(r'["route"~"^(hiking|foot)$"]'));
+      expect(query, contains(r'["highway"~"^(path|footway|track|steps)$"]'));
+    });
+
+    test('each curated destination search uses its own coordinate bounds', () {
+      for (final trail in FakeTrailRepository.destinations) {
+        final query = OverpassTrailRepository.buildQuery(trail.name);
+        expect(
+          OverpassTrailRepository.matchingDestination(trail.name)?.id,
+          trail.id,
+        );
+        expect(query, contains(_destinationBounds(trail)), reason: trail.name);
+        expect(query, isNot(contains('(42.95,76.80,43.25,77.25)')));
+      }
+    });
+
+    test('arbitrary search uses one small bounded central Almaty area', () {
+      final query = OverpassTrailRepository.buildQuery('Medeu ridge');
+      expect(query, contains('(43.06,76.97,43.14,77.07)'));
+      expect(query, isNot(contains('(42.95,76.80,43.25,77.25)')));
+    });
+
+    test('offline search failure leaves curated catalogue visible', () async {
+      var fail = false;
+      final repository = _repository((_) async {
+        if (fail) throw const SocketException('offline');
+        return _json({'elements': []});
+      });
+      final model = TrailsModel(repository, searchDebounce: Duration.zero);
+      await model.load();
+      expect(model.trails, hasLength(9));
+
+      fail = true;
+      model.search('x');
+      await model.load(search: 'Medeu unrelated query');
+
+      expect(model.trails, hasLength(9));
+      expect(model.error, contains('Curated destinations remain available'));
+      model.dispose();
+    });
+
+    test(
+      'search requests wait rather than overlap an active request',
+      () async {
+        final repository = _SerialTrailRepository();
+        final model = TrailsModel(repository, searchDebounce: Duration.zero);
+        final initial = model.load();
+        await Future<void>.delayed(Duration.zero);
+        final search = model.load(search: 'Kok Zhailau');
+        await Future<void>.delayed(Duration.zero);
+        expect(repository.requests, 1);
+        repository.first.complete(FakeTrailRepository.destinations);
+        await Future.wait([initial, search]);
+        expect(repository.requests, 2);
+        expect(repository.maxActive, 1);
+        model.dispose();
+      },
+    );
+
     test('search regex metacharacters and quotes are escaped', () {
       final query = OverpassTrailRepository.buildQuery('peak".*\\name');
       expect(query, isNot(contains('peak".*\\name",i]')));
       expect(query, isNot(contains('\n);out')));
-      expect(query, contains(r'[~"^(name(:ru|:kk)?|alt_name)$"~"'));
+      expect(query, contains(r'[~"^(name(:en|:ru|:kk)?|alt_name)$"~"'));
     });
 
     test('search query is limited to 80 characters', () {
@@ -440,7 +586,7 @@ void main() {
         (_) async => http.Response('bad query', 400),
       );
       await expectLater(
-        repository.getTrails(),
+        repository.getTrails(query: 'Furmanov'),
         throwsA(isA<ValidationException>()),
       );
     });
@@ -450,7 +596,7 @@ void main() {
         (_) async => http.Response('rate limited', 429),
       );
       await expectLater(
-        repository.getTrails(),
+        repository.getTrails(query: 'Furmanov'),
         throwsA(
           isA<RateLimitException>().having(
             (error) => error.message,
@@ -467,7 +613,7 @@ void main() {
           (_) async => http.Response('temporarily unavailable', status),
         );
         await expectLater(
-          repository.getTrails(),
+          repository.getTrails(query: 'Furmanov'),
           throwsA(
             isA<ServerException>().having(
               (error) => error.statusCode,
@@ -485,7 +631,7 @@ void main() {
         return _json({'elements': []});
       }, timeout: const Duration(milliseconds: 5));
       await expectLater(
-        repository.getTrails(),
+        repository.getTrails(query: 'Furmanov'),
         throwsA(isA<NoConnectionException>()),
       );
     });
@@ -495,7 +641,7 @@ void main() {
         (_) async => throw const SocketException('offline'),
       );
       await expectLater(
-        repository.getTrails(),
+        repository.getTrails(query: 'Furmanov'),
         throwsA(isA<NoConnectionException>()),
       );
     });
@@ -503,7 +649,7 @@ void main() {
     test('malformed JSON becomes BadResponseException', () async {
       final repository = _repository((_) async => http.Response('{bad', 200));
       await expectLater(
-        repository.getTrails(),
+        repository.getTrails(query: 'Furmanov'),
         throwsA(isA<BadResponseException>()),
       );
     });
@@ -513,7 +659,7 @@ void main() {
         (_) async => _json({'remark': 'runtime error', 'elements': []}),
       );
       await expectLater(
-        repository.getTrails(),
+        repository.getTrails(query: 'Furmanov'),
         throwsA(
           isA<BadResponseException>().having(
             (error) => error.message,

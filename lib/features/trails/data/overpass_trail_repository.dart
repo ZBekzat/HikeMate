@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../core/env.dart';
 import '../models/trail.dart';
 import 'fake_trail_repository.dart';
 import 'trail_repository.dart';
@@ -8,16 +11,24 @@ class OverpassTrailRepository implements TrailRepository {
   OverpassTrailRepository(
     this.client, {
     List<Trail> curatedDestinations = FakeTrailRepository.destinations,
+    this.endpointPath = Env.overpassPath,
   }) : curatedDestinations = List.unmodifiable(curatedDestinations);
 
   final ApiClient client;
   final List<Trail> curatedDestinations;
+  final String endpointPath;
+  Future<void> _requestQueue = Future<void>.value();
 
-  static const endpointPath = '/api/interpreter';
-  static const _bbox = '(42.95,76.80,43.25,77.25)';
+  static const _minLatitude = 42.95;
+  static const _minLongitude = 76.80;
+  static const _maxLatitude = 43.25;
+  static const _maxLongitude = 77.25;
+  static const _generalSearchBbox = '(43.06,76.97,43.14,77.07)';
+  static const _destinationHalfHeight = 0.04;
+  static const _destinationHalfWidth = 0.06;
   static const _routeRegex = r'^(hiking|foot)$';
   static const _highwayRegex = r'^(path|footway|track|steps)$';
-  static const _nameKeysRegex = r'^(name(:ru|:kk)?|alt_name)$';
+  static const _nameKeysRegex = r'^(name(:en|:ru|:kk)?|alt_name)$';
   static const _maxResults = 50;
   static const _requestHeaders = {
     'User-Agent': 'HikeMate/1.0 (+https://github.com/ZBekzat/HikeMate)',
@@ -35,14 +46,19 @@ class OverpassTrailRepository implements TrailRepository {
     String query, {
     List<Trail> destinations = FakeTrailRepository.destinations,
   }) {
-    final normalized = query.trim().toLowerCase();
-    if (normalized.isEmpty) return null;
+    return matchingDestination(query, destinations: destinations)?.name;
+  }
+
+  static Trail? matchingDestination(
+    String query, {
+    List<Trail> destinations = FakeTrailRepository.destinations,
+  }) {
+    final needle = _normalizeName(query);
+    if (needle.length < 3) return null;
     for (final trail in destinations) {
-      if (trail.name.toLowerCase() == normalized ||
-          trail.searchAliases.any(
-            (alias) => alias.toLowerCase() == normalized,
-          )) {
-        return trail.name;
+      final names = _searchNames(trail).map(_normalizeName);
+      if (names.any((name) => name == needle || name.contains(needle))) {
+        return trail;
       }
     }
     return null;
@@ -51,28 +67,66 @@ class OverpassTrailRepository implements TrailRepository {
   static String buildQuery(
     String query, {
     List<Trail> destinations = FakeTrailRepository.destinations,
+    Trail? destination,
+    String? boundingBox,
   }) {
     final normalized = normalizeSearchQuery(query);
-    final canonical = canonicalSearchTerm(
-      normalized,
-      destinations: destinations,
-    );
+    final matched =
+        destination ??
+        matchingDestination(normalized, destinations: destinations);
     final searchTerms = <String>{
       if (normalized.isNotEmpty) normalized,
-      ?canonical,
+      if (matched != null) ..._searchNames(matched),
     };
     final valueRegex = searchTerms.isEmpty
         ? '.'
         : searchTerms.map(_overpassRegexLiteral).join('|');
     final nameFilter =
         '[~"$_nameKeysRegex"~"$valueRegex"${searchTerms.isEmpty ? '' : ',i'}]';
+    final bbox =
+        boundingBox ??
+        (matched == null ? _generalSearchBbox : _destinationBbox(matched));
 
     return '''[out:json][timeout:25];
 (
-  relation["type"="route"]["route"~"$_routeRegex"]$nameFilter$_bbox;
-  way["highway"~"$_highwayRegex"]$nameFilter$_bbox;
+  relation["type"="route"]["route"~"$_routeRegex"]$nameFilter$bbox;
+  way["highway"~"$_highwayRegex"]$nameFilter$bbox;
 );
 out body geom center $_maxResults;''';
+  }
+
+  static String _normalizeName(String value) => value
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'[^\p{L}\p{N}]', unicode: true), '');
+
+  static List<String> _searchNames(Trail trail) => <String>{
+    trail.name,
+    if (trail.nameRu != null) trail.nameRu!,
+    if (trail.nameKk != null) trail.nameKk!,
+    if (trail.altName != null) trail.altName!,
+    ...trail.searchAliases,
+  }.toList(growable: false);
+
+  static String _destinationBbox(Trail trail) {
+    final south = (trail.latitude - _destinationHalfHeight).clamp(
+      _minLatitude,
+      _maxLatitude,
+    );
+    final north = (trail.latitude + _destinationHalfHeight).clamp(
+      _minLatitude,
+      _maxLatitude,
+    );
+    final west = (trail.longitude - _destinationHalfWidth).clamp(
+      _minLongitude,
+      _maxLongitude,
+    );
+    final east = (trail.longitude + _destinationHalfWidth).clamp(
+      _minLongitude,
+      _maxLongitude,
+    );
+    return '(${south.toStringAsFixed(5)},${west.toStringAsFixed(5)},'
+        '${north.toStringAsFixed(5)},${east.toStringAsFixed(5)})';
   }
 
   static String _overpassRegexLiteral(String value) {
@@ -89,17 +143,25 @@ out body geom center $_maxResults;''';
   @override
   Future<List<Trail>> getTrails({String query = ''}) async {
     final normalized = normalizeSearchQuery(query);
-    final response = await client.postForm(endpointPath, {
-      'data': buildQuery(normalized, destinations: curatedDestinations),
-    }, extraHeaders: _requestHeaders);
+    if (normalized.isEmpty) return curatedDestinations;
+    final destination = matchingDestination(
+      normalized,
+      destinations: curatedDestinations,
+    );
+    final response = await _serialized(
+      () => client.postForm(endpointPath, {
+        'data': buildQuery(
+          normalized,
+          destinations: curatedDestinations,
+          destination: destination,
+        ),
+      }, extraHeaders: _requestHeaders),
+    );
     final remote = _parseResponse(response);
     final curated = curatedDestinations.where((trail) {
-      if (normalized.isEmpty) return true;
-      final needle = normalized.toLowerCase();
-      return trail.name.toLowerCase().contains(needle) ||
-          trail.searchAliases.any(
-            (alias) => alias.toLowerCase().contains(needle),
-          );
+      final needle = _normalizeName(normalized);
+      return _searchNames(trail)
+          .any((name) => _normalizeName(name).contains(needle));
     });
     final result = <Trail>[...curated];
     final seenOsmIds = <String>{};
@@ -123,9 +185,11 @@ out body geom center $_maxResults;''';
 $type($osmId);
 out body geom center;''';
     try {
-      final response = await client.postForm(endpointPath, {
-        'data': query,
-      }, extraHeaders: _requestHeaders);
+      final response = await _serialized(
+        () => client.postForm(endpointPath, {
+          'data': query,
+        }, extraHeaders: _requestHeaders),
+      );
       final parsed = _parseResponse(response);
       for (final trail in parsed) {
         if (trail.id == id) return trail;
@@ -138,6 +202,18 @@ out body geom center;''';
 
   @override
   Future<WeatherSummary?> getWeather(String trailId) async => null;
+
+  Future<T> _serialized<T>(Future<T> Function() request) async {
+    final previous = _requestQueue;
+    final turn = Completer<void>();
+    _requestQueue = turn.future;
+    await previous;
+    try {
+      return await request();
+    } finally {
+      turn.complete();
+    }
+  }
 
   List<Trail> _parseResponse(Object? response) {
     if (response is! Map) {
