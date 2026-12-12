@@ -10,16 +10,20 @@ import '../../trips/data/trip_detail_repository.dart';
 import '../models/trip.dart';
 import '../state/trips_model.dart';
 
+// Сақталған сапарларды көрсетіп, мәртебе бойынша сүзуге және жаңа жоспар ашуға мүмкіндік береді.
 class MyTripsScreen extends StatefulWidget {
+  // Сүзгі мәні экранға тиесілі болғандықтан, таңдалған мәртебені StatefulWidget күйі ұстайды.
   const MyTripsScreen({super.key});
   @override
   State<MyTripsScreen> createState() => _MyTripsScreenState();
 }
 
 class _MyTripsScreenState extends State<MyTripsScreen> {
+  // 'All' барлық сапарды көрсетеді, басқа мән Trip.status-қа дәл салыстырылады.
   String filter = 'All';
   @override
   Widget build(BuildContext context) {
+    // saving күйін бақылау FAB пен өшіру әрекеттерін қатар сұраудан қорғайды.
     final operationInFlight = context.watch<TripsModel>().saving;
     return Scaffold(
       appBar: AppBar(
@@ -52,6 +56,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
             Expanded(
               child: Consumer<TripsModel>(
                 builder: (context, model, _) {
+                  // Жүктеу мен қате күйлері тізім сүзгісіне дейін шешіліп, пайдаланушыға анық көрініс береді.
                   if (model.loading) {
                     return const Center(child: CircularProgressIndicator());
                   }
@@ -61,6 +66,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                       retry: model.load,
                     );
                   }
+                  // Статус сүзгісі тек көрсетілімге әсер етеді; модельдегі жазбалар өзгермейді.
                   final trips = model.trips
                       .where((t) => filter == 'All' || t.status == filter)
                       .toList();
@@ -78,6 +84,7 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                       ),
                     );
                   }
+                  // Кең экранда тор, тар телефонда тік тізім қолданылады.
                   if (constraints.maxWidth >= 600) {
                     return GridView.builder(
                       padding: const EdgeInsets.symmetric(
@@ -114,10 +121,12 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
 }
 
 class TripTile extends StatelessWidget {
+  // Сапар карточкасы маршрут атауын бөлек TrailsModel-ден тауып, күн-күйімен бірге көрсетеді.
   const TripTile({required this.trip, super.key});
   final Trip trip;
   @override
   Widget build(BuildContext context) {
+    // trailId арқылы каталогтағы атауды табады; каталог жүктелмесе уақытша атау көрсетіледі.
     final trailsModel = context.watch<TrailsModel>();
     final trails = trailsModel.catalogue.where((t) => t.id == trip.trailId);
     final trail = trails.isEmpty ? null : trails.first;
@@ -146,6 +155,7 @@ class TripTile extends StatelessWidget {
 }
 
 class TripFormScreen extends StatefulWidget {
+  // Бір экран жаңа және бар сапарға қолданылады; trip null болуы режимді анықтайды.
   const TripFormScreen({this.trip, this.trailId, super.key});
   final Trip? trip;
   final String? trailId;
@@ -154,7 +164,9 @@ class TripFormScreen extends StatefulWidget {
 }
 
 class _TripFormScreenState extends State<TripFormScreen> {
+  // GlobalKey Form-ның validate циклін шақыруға және қателерді дұрыс өріспен байланыстыруға керек.
   final form = GlobalKey<FormState>();
+  // Алдын ала таңдалған бағыт пен бастапқы жоспар параметрлері форманың бастапқы мәні болады.
   late String? trailId = widget.trip?.trailId ?? widget.trailId;
   late String status = widget.trip?.status ?? 'Planned';
   late DateTime date =
@@ -162,10 +174,12 @@ class _TripFormScreenState extends State<TripFormScreen> {
       DateTime.now().add(const Duration(days: 1));
   late final notes = TextEditingController(text: widget.trip?.notes ?? '');
   Trail? _resolvedSelectedTrail;
+  // Каталогта жоқ ескі OSM бағытын бір рет lookup жасап, таңдаулы қатарға қосады.
   bool _startedTrailLookup = false;
   bool _trailLookupFailed = false;
 
   @override
+  // Өңделіп жатқан сапардың trailId каталогта жоқ болса, маршрут дерегін репозиторийден іздейді.
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_startedTrailLookup) return;
@@ -177,6 +191,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
     unawaited(_resolveSelectedTrail(trailsModel, selectedId));
   }
 
+  // Сақталған OSM маршруттары ағымдағы каталогта болмаса да таңдалғанын көрсетуге тырысады.
   Future<void> _resolveSelectedTrail(
     TrailsModel trailsModel,
     String selectedId,
@@ -193,15 +208,18 @@ class _TripFormScreenState extends State<TripFormScreen> {
 
   @override
   void dispose() {
+    // Notes контроллері осы State-ке тиесілі, сондықтан экран жабылғанда босатылады.
     notes.dispose();
     super.dispose();
   }
 
   String get formattedDate =>
       '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  // Форманы тексеріп, жаңа Trip жасап, create не update шақыруын таңдайды.
   Future<void> save(TripsModel model) async {
     final selectedTrailId = trailId;
     if (!(form.currentState?.validate() ?? false) || selectedTrailId == null) {
+      // Validator немесе маршрут таңдауы өтпесе CRUD сұрауы мүлде орындалмайды.
       return;
     }
     final trip = Trip(
@@ -213,6 +231,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
       createdAt: widget.trip?.createdAt,
     );
     try {
+      // Сол Trip объект пішіні қолданылады; id бар-жоғына қарай create/update таңдалады.
       if (widget.trip == null) {
         await model.create(trip);
       } else {
@@ -220,6 +239,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
       }
       if (mounted) Navigator.pop(context);
     } catch (error) {
+      // Сақтау қатесі экранды жаппай Snackbar арқылы көрсетіліп, енгізілген мәтін сақталады.
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(error.toString())));
@@ -229,6 +249,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Каталогта табылған немесе lookup арқылы шешілген маршруттар dropdown көзі болады.
     final trailsModel = context.watch<TrailsModel>();
     final availableTrails = trailsModel.catalogue.toList();
     if (_resolvedSelectedTrail != null &&
@@ -284,6 +305,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
               subtitle: Text(formattedDate),
               trailing: const Icon(Icons.calendar_month),
               onTap: () async {
+                // DatePicker жабылғанша await күтіп, тек пайдаланушы нақты күн таңдаса күйін өзгертеді.
                 final picked = await showDatePicker(
                   context: context,
                   initialDate: date,
@@ -303,6 +325,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
                   .map((s) => DropdownMenuItem(value: s, child: Text(s)))
                   .toList(),
               onChanged: (v) {
+                // null таңдауы status-ты өшірмеуі үшін тек нақты мән қабылданады.
                 if (v != null) status = v;
               },
               validator: (v) =>
@@ -319,6 +342,7 @@ class _TripFormScreenState extends State<TripFormScreen> {
             ),
             const SizedBox(height: 20),
             Consumer<TripsModel>(
+              // Сақтау аяқталғанда Consumer батырманы қайта қосып, loading белгісін жояды.
               builder: (context, model, _) => FilledButton(
                 onPressed: model.saving ? null : () => save(model),
                 child: model.saving
@@ -336,10 +360,13 @@ class _TripFormScreenState extends State<TripFormScreen> {
 }
 
 class TripDetailsScreen extends StatelessWidget {
+  // ID-мен асинхронды joined detail оқиды; модель өзгерсе FutureBuilder қайта сұрайды.
   const TripDetailsScreen({required this.tripId, super.key});
   final String tripId;
+  // Жою қайтымсыз болғандықтан, сервер/модельге өтпей тұрып пайдаланушы растауын сұрайды.
   Future<void> remove(BuildContext context, Trip trip) async {
     final confirmed = await showDialog<bool>(
+      // Пайдаланушы бас тартса dialog null/false береді де, жою орындалмай деталь беті қалады.
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Delete trip?'),
@@ -358,6 +385,7 @@ class TripDetailsScreen extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
+      // Сервер сәтті өшірсе ғана detail pop; қате болса Snackbar көрсетіледі.
       await context.read<TripsModel>().delete(trip.id);
       if (context.mounted) Navigator.pop(context);
     } catch (error) {
@@ -369,6 +397,7 @@ class TripDetailsScreen extends StatelessWidget {
   }
 
   @override
+  // TripDetailRepository біріктірген сапар мен маршрутты көрсетіп, өңдеу/жою батырмаларын ұсынады.
   Widget build(BuildContext context) {
     final tripsVersion = context.watch<TripsModel>().trips;
     final operationInFlight = context.watch<TripsModel>().saving;

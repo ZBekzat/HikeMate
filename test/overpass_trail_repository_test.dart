@@ -38,6 +38,7 @@ OverpassTrailRepository _repository(
   endpointPath: endpointPath,
 );
 
+// Есептелген destination шекарасын тәуелсіз қайта құрып, QL-ге нақты координат bounding box кіргенін салыстырады.
 String _destinationBounds(Trail trail) {
   final south = (trail.latitude - 0.04).clamp(42.95, 43.25);
   final west = (trail.longitude - 0.06).clamp(76.80, 77.25);
@@ -48,6 +49,7 @@ String _destinationBounds(Trail trail) {
 }
 
 class _SerialTrailRepository implements TrailRepository {
+  // Бір жауапты ұстап тұрып, TrailsModel екінші сұрауды қатар жібермегенін есептейді.
   int active = 0;
   int maxActive = 0;
   int requests = 0;
@@ -73,6 +75,7 @@ class _SerialTrailRepository implements TrailRepository {
   Future<WeatherSummary?> getWeather(String trailId) async => null;
 }
 
+// Overpass way JSON fixture-і тестке tag, center және geometry мәндерін басқаруға мүмкіндік береді.
 Map<String, Object?> _way({
   int id = 10,
   String name = 'Mapped path',
@@ -90,6 +93,7 @@ Map<String, Object?> _way({
   'center': center,
 };
 
+// Relation fixture route metadata мен реттелген way members пішімін қайталайды.
 Map<String, Object?> _relation({
   int id = 20,
   String name = 'Almaty loop',
@@ -113,7 +117,9 @@ const _segmentB = [
 ];
 
 void main() {
+  // Parsing тобы OSM JSON -> Trail жолын, route мүшелерін және координат қауіпсіздігін тексереді.
   group('OverpassTrailRepository parsing', () {
+    // Way тегтері мен қашықтық/өрлеу өлшемдері шынайы geometry-мен бірге сақталуын тексереді.
     test('parses named way tags and its coordinate geometry', () async {
       final repository = _repository(
         (_) async => _json({
@@ -209,6 +215,7 @@ void main() {
       expect(trail.geometrySegments.last.first.latitude, 43.03);
     });
 
+    // Арасына геометриясыз member келгенде де көршілес бөліктерді жалғастырып салмау шарты тексеріледі.
     test('disconnected relation members stay separate and geometry-less members are ignored', () async {
       final repository = _repository(
         (_) async => _json({
@@ -277,6 +284,7 @@ void main() {
       },
     );
 
+    // Жарамсыз lat/lon нүктелері сегментке енбеуі және қисық сызық туғызбауы тиіс.
     test('invalid coordinates never enter route geometry', () async {
       final repository = _repository(
         (_) async => _json({
@@ -319,6 +327,7 @@ void main() {
     });
   });
 
+  // Сұрау тобы endpoint жолын, POST body-ді, bounded query-ді және ID lookup-ты тексереді.
   group('Overpass requests and lookup', () {
     test(
       'search POST sends URL-encoded form data containing Overpass QL',
@@ -580,6 +589,7 @@ void main() {
     });
   });
 
+  // Failure тобы server status, timeout, socket және malformed JSON-ның exception mapping-ін тексереді.
   group('Overpass failures', () {
     test('HTTP 400 becomes a useful query validation error', () async {
       final repository = _repository(

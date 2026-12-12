@@ -6,6 +6,7 @@ import '../../../core/env.dart';
 import '../../../core/theme/theme_model.dart';
 import '../state/auth_model.dart';
 
+// Профиль экраны AuthModel күйінен пайдаланушы атын/поштасын көрсетіп, шығу әрекетін ұсынады.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
   @override
@@ -44,6 +45,7 @@ class ProfileScreen extends StatelessWidget {
   );
 }
 
+// Баптауларда сақталатын қараңғы тақырып пен API/дереккөз туралы ақпарат көрсетіледі.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
   @override

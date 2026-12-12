@@ -20,6 +20,7 @@ import '../state/trails_model.dart';
 
 const _forest = Color(0xFF173F35);
 
+// Каталог санатына қарай түсінікті Material белгішесін таңдайды.
 IconData _trailCategoryIcon(String category) =>
     switch (category.toLowerCase()) {
       'peak' => Icons.terrain,
@@ -33,7 +34,9 @@ IconData _trailCategoryIcon(String category) =>
       _ => Icons.terrain,
     };
 
+// Қашықтық, биіктік және күрделілік сияқты қысқа мәліметтерді бір стильде көрсетеді.
 class _TrailMetric extends StatelessWidget {
+  // Карточка және detail тақырыбы пайдаланатын белгі мен дайын мәтінді бір стильде салады.
   const _TrailMetric({required this.icon, required this.label});
 
   final IconData icon;
@@ -62,17 +65,22 @@ class _TrailMetric extends StatelessWidget {
   }
 }
 
+// Trails экраны іздеу, санат сүзгісі және каталог тізімін біріктіреді.
 class TrailsScreen extends StatefulWidget {
+  // Санат таңдауын және мәтін контроллерін экран өмірлік циклімен бірге ұстайтын StatefulWidget.
   const TrailsScreen({super.key});
   @override
   State<TrailsScreen> createState() => _TrailsScreenState();
 }
 
 class _TrailsScreenState extends State<TrailsScreen> {
+  // TextField контроллері экран жабылғанда dispose арқылы босатылады.
   final search = TextEditingController();
+  // Санат таңдауы тек UI сүзгісі; серверге ол емес, мәтіндік query барады.
   String category = 'All';
   @override
   void dispose() {
+    // Контроллер экран жабылғанда босатылады, сонда оның ішкі listener-лері қалмайды.
     search.dispose();
     super.dispose();
   }
@@ -96,12 +104,14 @@ class _TrailsScreenState extends State<TrailsScreen> {
             child: TextField(
               controller: search,
               maxLength: 80,
+              // Әр өзгеріс TrailsModel-ге беріледі; 700 мс debounce-ті модель өзі орындайды.
               onChanged: (value) => context.read<TrailsModel>().search(value),
               decoration: InputDecoration(
                 hintText: 'Search destinations',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: IconButton(
                   onPressed: () {
+                    // Контроллер мен TrailsModel query мәнін бірге тазарту экрандағы іздеуді синхрондайды.
                     search.clear();
                     context.read<TrailsModel>().clearSearch();
                   },
@@ -122,6 +132,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
                 'Online route searches use a small destination area or a limited central Almaty area.',
               ),
             ),
+          // Санат чиптері тек осы экрандағы көрсетілетін тізімді сүзеді.
           FilterRow(
             values: const [
               'All',
@@ -138,17 +149,21 @@ class _TrailsScreenState extends State<TrailsScreen> {
             onSelect: (value) => setState(() => category = value),
           ),
           Expanded(
+            // Consumer модель күйі өзгергенде жүктеу, қате не жаңа нәтижені қайта салады.
             child: Consumer<TrailsModel>(
               builder: (context, model, _) {
+                // Бірінші жүктеу жүріп, каталог бос кезде әзірге spinner ғана көрінеді.
                 if (model.loading && model.trails.isEmpty) {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (model.error != null && model.trails.isEmpty) {
+                  // Бастапқы fetch қатесі кезінде ErrorPanel жаңа жүктеуді қайта бастауға мүмкіндік береді.
                   return ErrorPanel(
                     message: model.error ?? 'Could not load destinations.',
                     retry: model.load,
                   );
                 }
+                // Репозиторий нәтижелерін таңдалған санатпен экранда қосымша сүзеді.
                 final trails = model.trails
                     .where(
                       (trail) =>
@@ -158,6 +173,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
                 return Column(
                   children: [
                     if (model.loading) const LinearProgressIndicator(),
+                    // Бұрынғы нәтиже барда қате banner ретінде көрініп, қолдағы деректі өшірмейді.
                     if (model.error != null)
                       MaterialBanner(
                         content: Text(model.error!),
@@ -169,6 +185,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
                         ],
                       ),
                     Expanded(
+                      // Нөл нәтиже мен нақты data үшін бөлек көрініс көрсетіледі.
                       child: trails.isEmpty
                           ? EmptyPanel(
                               message: model.query.trim().length == 1
@@ -188,6 +205,7 @@ class _TrailsScreenState extends State<TrailsScreen> {
                               },
                             )
                           : GridView.builder(
+                              // Lazy builder тек қажет карточкаларды құрып, үлкен каталогта ресурсты үнемдейді.
                               padding: const EdgeInsets.all(14),
                               gridDelegate:
                                   SliverGridDelegateWithFixedCrossAxisCount(
@@ -217,12 +235,15 @@ class _TrailsScreenState extends State<TrailsScreen> {
 }
 
 class TrailTile extends StatelessWidget {
+  // Trail-ді атау, қысқа сипаттама және бар физикалық өлшемдерімен ықшам карточкаға түрлендіреді.
   const TrailTile({required this.trail, super.key});
   final Trail trail;
   @override
+  // Карточка атауды, сипаттаманы және модельде бар маршрут мәліметтерін көрсетеді.
   Widget build(BuildContext context) => Card(
     child: InkWell(
       borderRadius: BorderRadius.circular(18),
+      // Бүкіл таңдалған модель detail экранына беріледі, сондықтан бастапқы мәлімет қайта ізделмейді.
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute<void>(
@@ -311,11 +332,13 @@ class TrailTile extends StatelessWidget {
 }
 
 class TrailDetailsScreen extends StatefulWidget {
+  // StatefulWidget қажет: карта геометриясы экран ашылғаннан кейін асинхронды толықтырылуы мүмкін.
   const TrailDetailsScreen({
     required this.trail,
     this.showMapTiles = true,
     super.key,
   });
+  // Алғашқы іздеу жауабындағы Trail бірден көрсетіледі, қосымша сұрау тек нақты way-ге арналған.
   final Trail trail;
   final bool showMapTiles;
 
@@ -323,14 +346,18 @@ class TrailDetailsScreen extends StatefulWidget {
   State<TrailDetailsScreen> createState() => _TrailDetailsScreenState();
 }
 
+// Деталь экранында жетіспейтін OSM way геометриясын бір рет жүктеп, қалған мәліметті сақтайды.
 class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
+  // Бастапқы атрибуттар өзгермей, геометрия келгенде ғана detail көшірмесін жаңартады.
   late Trail _displayTrail = widget.trail;
+  // Бір state өмірінде қайталанған build кезінде duplicate OSM lookup жібермеу жалаушалары.
   bool _geometryLoadStarted = false;
   bool _geometryLoading = false;
   bool _geometryUnavailable = false;
 
   @override
   void didChangeDependencies() {
+    // Provider-ден репозиторийді оқуға болатын lifecycle сәтінде geometry hydration басталады.
     super.didChangeDependencies();
     _loadMissingWayGeometry();
   }
@@ -339,6 +366,7 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
   void didUpdateWidget(covariant TrailDetailsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.trail.id != widget.trail.id) {
+      // Сол экран объектісі басқа Trail алғанда алдыңғы жолдың жүктеу күйін жаңадан бастайды.
       _displayTrail = widget.trail;
       _geometryLoadStarted = false;
       _geometryLoading = false;
@@ -350,11 +378,13 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
   bool _isOsmWay(Trail trail) =>
       trail.osmType == 'way' || trail.id.startsWith('osm:way:');
 
+  // Тек геометриясы жоқ OSM way үшін сұрау жасайды; curated орындарға желілік сұрау жібермейді.
   void _loadMissingWayGeometry() {
     final trail = widget.trail;
     if (_geometryLoadStarted ||
         !_isOsmWay(trail) ||
         trail.geometrySegments.isNotEmpty) {
+      // Curated орындар мен track-і бар way үшін қосымша detail сұрауы қажет емес.
       return;
     }
     _geometryLoadStarted = true;
@@ -362,11 +392,13 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
     unawaited(_hydrateGeometry(context.read<TrailsModel>().repository, trail));
   }
 
+  // Деталь сұрауы сәтсіз болса да бастапқы Trail метадерегі мен карта маркері өзгеріссіз қалады.
   Future<void> _hydrateGeometry(
     TrailRepository repository,
     Trail original,
   ) async {
     try {
+      // Нақты ID бойынша lookup тек бір рет жасалады, await біткен соң mounted setState-ті қорғайды.
       final detailed = await repository.getTrailById(original.id);
       if (!mounted) return;
       if (detailed == null ||
@@ -380,6 +412,7 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
       }
       setState(() {
         _geometryLoading = false;
+        // Detail жауабынан тек жол бөліктері алынады, search metadata-сы бастапқы Trail-де сақталады.
         _displayTrail = original.copyWithGeometryFrom(detailed);
       });
     } catch (_) {
@@ -552,10 +585,13 @@ class _TrailDetailsScreenState extends State<TrailDetailsScreen> {
 
 /// Interactive OSM tile map with only source-provided route segments.
 class TrailWeatherSection extends StatelessWidget {
+  // Өз модель күйін тыңдап, forecast мәндерін бар-жоғына қарай шартты түрде көрсетеді.
   const TrailWeatherSection({super.key});
   @override
+  // Consumer ағымдағы, сағаттық және күндік болжам күйіне сай ауа райы бөлімін салады.
   Widget build(BuildContext context) => Consumer<TrailWeatherModel>(
     builder: (context, model, _) {
+      // Ағымдағы, сағаттық және күндік бөлімдер бір жауап объектісінен тәуелсіз оқылады.
       final f = model.forecast;
       final w = f?.current;
       return Column(
@@ -577,6 +613,7 @@ class TrailWeatherSection extends StatelessWidget {
             ],
           ),
           if (model.loading && f == null) const LinearProgressIndicator(),
+          // Қате сақталған алдыңғы болжамды міндетті түрде өшірмей, Retry әрекетін ұсынады.
           if (model.error != null)
             Card(
               child: ListTile(
@@ -591,6 +628,7 @@ class TrailWeatherSection extends StatelessWidget {
           if (f == null && !model.loading && model.error == null)
             const Text('Live weather requires mixed mode.'),
           if (f?.isDemo == true) const Text('Demo forecast — not live data'),
+          // Nullable өлшемдер жоқ болса бос орынбасар мәтінімен беріліп, бүкіл карта құламайды.
           if (w != null)
             Card(
               child: Padding(
@@ -637,6 +675,7 @@ class TrailWeatherSection extends StatelessWidget {
                 ),
               ),
             ),
+          // Сағаттық деректен өтіп кеткен уақытты сүзеді де, жақын сегіз жазбамен шектейді.
           if (f != null && f.hourly.isNotEmpty)
             Card(
               child: Padding(
@@ -671,6 +710,7 @@ class TrailWeatherSection extends StatelessWidget {
                 ),
               ),
             ),
+          // Үш күндік блок сервер ретін сақтап, ең көбі үш күнді көрсетеді.
           if (f != null && f.daily.isNotEmpty)
             Card(
               child: Padding(
@@ -722,7 +762,9 @@ class TrailWeatherSection extends StatelessWidget {
   );
 }
 
+// OSM тайлдарын, берілген маршрут бөліктерін және таңдалған орын маркерін картада көрсетеді.
 class TrailMapView extends StatelessWidget {
+  // Trail-ден tile картасын, шынайы сегмент сызықтарын және орын маркерін құратын таза виджет.
   static const tileUrlTemplate =
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
   static const tileUserAgentPackageName = 'kz.bekzat.hike_mate';
@@ -733,6 +775,8 @@ class TrailMapView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Әр сегмент жеке polyline болып қалады, сондықтан арадағы белгісіз жол ойдан қосылмайды.
+    // Екі нүктеден қысқа сегмент маршрут сызығы ретінде жарамсыз; орын маркері бөлек көрсетіледі.
     final segmentPoints = trail.geometrySegments
         .where((segment) => segment.length >= 2)
         .map(
@@ -742,6 +786,7 @@ class TrailMapView extends StatelessWidget {
         )
         .toList(growable: false);
     final allPoints = segmentPoints.expand((segment) => segment).toList();
+    // Геометриясы болса камера барлық бөлікті қамтиды, болмаса бастапқы орталық pin координаты болады.
     final cameraFit = allPoints.length >= 2
         ? CameraFit.bounds(
             bounds: LatLngBounds.fromPoints(allPoints),
@@ -765,6 +810,8 @@ class TrailMapView extends StatelessWidget {
                     .surfaceContainerHighest,
               ),
               children: [
+                // Тек қалыпты көрініп тұрған тайлдар сұралады; төмендегі жазу дереккөзді атайды.
+                // showTiles тек карта тайлын басқарады; marker мен полилиниялар офлайн да салынуы мүмкін.
                 if (showTiles)
                   TileLayer(
                     urlTemplate: tileUrlTemplate,
@@ -776,6 +823,7 @@ class TrailMapView extends StatelessWidget {
                         .colorScheme
                         .surfaceContainerHighest,
                   ),
+                // Әр бөлік жеке Polyline болып қалады, олардың арасына ойдан байланыс салынбайды.
                 if (segmentPoints.isNotEmpty)
                   PolylineLayer(
                     polylines: [

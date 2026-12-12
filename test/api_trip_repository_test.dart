@@ -10,6 +10,7 @@ import 'package:hike_mate/features/trips/data/api_trip_repository.dart';
 import 'package:hike_mate/features/trips/models/trip.dart';
 
 const _tripOne = <String, Object?>{
+  // Бір JSON үлгісін GET, nullable мән және өзгертілетін өріс тесттері қайталап қолданады.
   'id': 'server-1',
   'trailId': 'demo-1',
   'date': '2027-06-12',
@@ -18,6 +19,7 @@ const _tripOne = <String, Object?>{
   'createdAt': '2027-01-02T10:30:00Z',
 };
 
+// MockClient сыртқы MockAPI орнына әр HTTP Request-ті ұстап, сценарийді қайталанымды етеді.
 ApiTripRepository _repository(
   Future<http.Response> Function(http.Request request) handler,
 ) => ApiTripRepository(
@@ -35,6 +37,8 @@ http.Response _json(Object? body, {int status = 200}) => http.Response(
 );
 
 void main() {
+  // Топтағы сценарийлер сервердің CRUD contract-ын және API қатесін Trip моделіне айналдыруды тексереді.
+  // GET list екі жазбаны оқып, server order мен статус өзгерісін сақтайды.
   test('GET list parses multiple Trip records', () async {
     final repository = _repository((request) async {
       expect(request.method, 'GET');
@@ -70,6 +74,7 @@ void main() {
     expect(trip?.trailId, 'demo-1');
   });
 
+  // Missing resource status API қабатында NotFoundException болып шығуы керек.
   test('GET by ID surfaces a 404 as NotFoundException', () async {
     final repository = _repository(
       (_) async => _json({'message': 'missing'}, status: 404),
@@ -80,6 +85,7 @@ void main() {
     );
   });
 
+  // POST payload ID жібермейді; тек жауаптағы server ID жаңа модельге қабылданады.
   test('POST omits a client ID and keeps the server generated ID', () async {
     final repository = _repository((request) async {
       expect(request.method, 'POST');
@@ -127,6 +133,7 @@ void main() {
     expect(updated.notes, 'Updated');
   });
 
+  // HTTP 204-те JSON body жоқ екенін ескеріп, DELETE аяқталғанын ғана күтеді.
   test('DELETE accepts a successful empty 204 response', () async {
     final repository = _repository((request) async {
       expect(request.method, 'DELETE');
@@ -156,6 +163,7 @@ void main() {
     expect(trip?.status, 'Cancelled');
   });
 
+  // Синтаксисі бұзылған server body normal API error түріне айналуы тиіс.
   test('malformed JSON becomes BadResponseException', () async {
     final repository = _repository(
       (_) async => http.Response('{bad json', 200),

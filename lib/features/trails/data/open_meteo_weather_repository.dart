@@ -3,17 +3,21 @@ import '../../../core/api/api_exception.dart';
 import '../models/weather_forecast.dart';
 import 'weather_repository.dart';
 
+// Mixed Mode-та Open-Meteo API-іне сұраныс жасап, жауабын болжам моделіне түрлендіреді.
 class OpenMeteoWeatherRepository implements WeatherRepository {
+  // clock параметрі алынған уақытты бекітіп, тестте нәтиженің тұрақты болуын қамтамасыз етеді.
   OpenMeteoWeatherRepository(this.apiClient, {DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
   final ApiClient apiClient;
   final DateTime Function() _clock;
 
   @override
+  // Таңдалған орынның координаттарын GET параметрлеріне беріп, current/hourly/daily өрістерін сұрайды.
   Future<WeatherForecast> getForecast({
     required double latitude,
     required double longitude,
   }) async {
+    // Open-Meteo координатты, қажетті өрістерді, үш күндік мерзімді және бірліктерді query ретінде алады.
     final result = await apiClient.get(
       '/v1/forecast',
       query: {
@@ -30,10 +34,12 @@ class OpenMeteoWeatherRepository implements WeatherRepository {
       },
     );
     if (result is! Map<String, Object?>) {
+      // Array/null жауабын болжам деп қабылдамай, ортақ API қатесіне айналдырады.
       throw const BadResponseException(
         'Open-Meteo returned an invalid forecast.',
       );
     }
+    // Парсер нақты timestamp пен бастапқы координатты бір типтелген Forecast моделіне жинайды.
     return WeatherForecast.fromJson(
       result,
       requestedLatitude: latitude,

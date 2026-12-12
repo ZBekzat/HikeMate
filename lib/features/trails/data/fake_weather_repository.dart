@@ -1,13 +1,16 @@
 import '../models/weather_forecast.dart';
 import 'weather_repository.dart';
 
+// Желіні қолданбай, интерфейс пен сынақтарға белгіленген demo-болжам қайтарады.
 class FakeWeatherRepository implements WeatherRepository {
+  // Immutable іске асырым параметрлері жоқ, сондықтан const конструктор тесттерде оңай қолданылады.
   const FakeWeatherRepository();
   @override
   Future<WeatherForecast> getForecast({
     required double latitude,
     required double longitude,
   }) async => WeatherForecast(
+    // Жауап әрқашан сұралған нүктенің координатын қайтарады, демо мәлімет басқа орынға байланбайды.
     latitude: latitude,
     longitude: longitude,
     elevationM: 2250,

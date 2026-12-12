@@ -1,4 +1,6 @@
+// Compile-time баптаулары API мекенжайлары мен Fake/Mixed режимін бір жерден басқарады.
 abstract final class Env {
+  // String.fromEnvironment мәні build кезінде --dart-define арқылы беріледі; әдепкі host жергілікті конфигурацияға жарайды.
   static const String overpassHost = String.fromEnvironment(
     'OVERPASS_HOST',
     defaultValue: 'maps.vk.com',
@@ -24,6 +26,7 @@ abstract final class Env {
     defaultValue: 'development',
   );
 
+  // USE_FAKES=true демо репозиторийлерді таңдайды, false Mixed Mode-қа өтеді.
   static const bool useFakes = bool.fromEnvironment(
     'USE_FAKES',
     defaultValue: true,

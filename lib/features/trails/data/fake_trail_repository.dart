@@ -1,14 +1,18 @@
 import '../models/trail.dart';
 import 'trail_repository.dart';
 
+// Сынақ пен Fake Mode үшін желісіз TrailRepository іске асырылымы.
 class FakeTrailRepository implements TrailRepository {
   FakeTrailRepository({this.delay = Duration.zero, this.failure});
   final Duration delay;
+  // failure берілсе интерфейс қатесін offline сценарийінсіз-ақ тексеруге болады.
   final Object? failure;
 
+  // Алматы маңындағы тоғыз тексерілген орынның каталог деректері осында сақталады.
   /// Destination pins curated for the Almaty mountain area. Route geometry is
   /// intentionally empty until a verified track is available.
   static const List<Trail> destinations = [
+    // Координат pin үшін; қашықтық пен өрлеу сипаттамасы ғана бар, расталмаған GPS сызығы қосылмайды.
     Trail(
       id: 'almaty-kok-zhailau',
       name: 'Kok-Zhailau Plateau',
@@ -24,6 +28,7 @@ class FakeTrailRepository implements TrailRepository {
       routeContext: 'One published GPS route from Ak-Bulak, one way; other route variants differ.',
       searchAliases: ['Кок-Жайлау', 'Көкжайлау'],
     ),
+    // Furmanov үшін жарияланған бағыт өлшемдері жуық мән, сондықтан routeContext дерек шегін түсіндіреді.
     Trail(
       id: 'almaty-furmanov',
       name: 'Furmanov Peak',
@@ -40,6 +45,7 @@ class FakeTrailRepository implements TrailRepository {
       routeContext: 'Approximate return route from Medeu via Kimasar; published sources give a 14–15 km range.',
       searchAliases: ['Фурманова', 'Пик Фурманова'],
     ),
+    // Сарқырамалардың атауы мен тілдік alias-тері локалдық іздеуді де қолдайды.
     Trail(
       id: 'almaty-butakovsky',
       name: 'Butakovsky Waterfall',
@@ -141,12 +147,15 @@ class FakeTrailRepository implements TrailRepository {
     ),
   ];
 
+  // Сынақтарда кешігуді немесе желі қатесін қайталауға мүмкіндік береді.
   Future<void> _wait() async {
+    // Жасанды кідіріс тек тесттерге асинхронды UI күйін көрсету үшін беріледі.
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (failure case final error?) throw error;
   }
 
   @override
+  // Бос сұрауда барлық орындарды, ал мәтін енгізілгенде атаулар мен баламаларға сайларын береді.
   Future<List<Trail>> getTrails({String query = ''}) async {
     await _wait();
     final q = query.trim().toLowerCase();
@@ -167,6 +176,7 @@ class FakeTrailRepository implements TrailRepository {
   @override
   Future<Trail?> getTrailById(String id) async {
     await _wait();
+    // Каталог ішінде ID бірегей, табылмаса null — жаңа объект ойлап жасалмайды.
     for (final trail in destinations) {
       if (trail.id == id) return trail;
     }
@@ -175,6 +185,7 @@ class FakeTrailRepository implements TrailRepository {
 
   @override
   Future<WeatherSummary?> getWeather(String trailId) async {
+    // Demo Trail ауа райын ұстаса ғана қайтарады; forecast UI үшін бөлек WeatherRepository қолданылады.
     await _wait();
     final trail = await getTrailById(trailId);
     return trail?.weather;

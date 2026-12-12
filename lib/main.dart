@@ -25,9 +25,16 @@ import 'features/trips/data/trip_detail_repository.dart';
 import 'features/trips/state/trips_model.dart';
 import 'features/trips/screens/trips_screen.dart';
 
+// Қолданбаның composition root нүктесі: іске асырымдарды таңдап, ортақ тәуелділіктерді біріктіреді.
+// Feature-first құрылымда Trails, Trips және Account өз экран/модель/репозиторий файлдарын бөлек ұстайды.
 void main() {
+  // main — композицияның жалғыз құрастырылатын жері: UI ішіндегі экрандар host таңдамайды.
+  // Demo auth екі режимде де Secure Storage арқылы бірдей сақталады.
   final secureStore = SecureStore();
   final AuthTokenStore store = SecureAuthTokenStore(secureStore);
+  // Fake режимі жергілікті Trips/Trails/Weather деректерін, Mixed режимі сол функцияларға API-лерді қолданады.
+  // Картадағы көрініп тұрған OSM тайлдары екі режимде де жүктелуі мүмкін.
+  // Сапарлар MockAPI-мен, ал тірі маршрут іздеуі Overpass endpoint-імен жұмыс істейді.
   final TripRepository tripsRepository = Env.useFakes
       ? FakeTripRepository()
       : ApiTripRepository(
@@ -37,6 +44,7 @@ void main() {
             secureStore: secureStore,
           ),
         );
+  // FakeTrailRepository бастапқы каталогты жергілікті береді; Overpass іздеу сұрауларына арналған.
   final TrailRepository trailsRepository = Env.useFakes
       ? FakeTrailRepository()
       : OverpassTrailRepository(
@@ -47,6 +55,7 @@ void main() {
             timeout: const Duration(seconds: 30),
           ),
         );
+  // Fake/live ауа райы нұсқалары экрандарға бір ортақ интерфейс арқылы беріледі.
   final WeatherRepository weatherRepository = Env.useFakes
       ? const FakeWeatherRepository()
       : OpenMeteoWeatherRepository(
@@ -57,9 +66,12 @@ void main() {
             timeout: const Duration(seconds: 15),
           ),
         );
+  // Provider модельдерді экрандарға береді; ChangeNotifier күйі өзгерсе, тыңдаушы экран қайта салынады.
+  // MultiProvider әр feature-дің model/repository тәуелділіктерін widget tree-ге береді.
   runApp(
     MultiProvider(
       providers: [
+        // create Provider иелігіндегі модельді құрады; restore/load бірден басталып, UI async күйге өтеді.
         ChangeNotifierProvider(
           create: (_) => AuthModel(FakeAuthRepository(store))..restore(),
         ),
@@ -71,6 +83,7 @@ void main() {
           create: (_) => TripsModel(tripsRepository)..load(),
         ),
         Provider(
+          // Бір detail операциясы TripsModel мен TrailsModel репозиторийлерін бір жауапқа біріктіреді.
           create: (context) => TripDetailRepository(
             context.read<TripsModel>().repository,
             context.read<TrailsModel>().repository,
@@ -86,10 +99,13 @@ void main() {
 }
 
 class HikeMateApp extends StatelessWidget {
+  // Қолданба қабығы бір ортақ Material theme-ді барлық экранға таратады.
   const HikeMateApp({super.key});
   static const forest = Color(0xFF173F35);
   @override
+  // ThemeModel сақталған тақырыпты жүктеп, MaterialApp көрінісін басқарады.
   Widget build(BuildContext context) => Consumer<ThemeModel>(
+    // Consumer ThemeModel-оос dark утгыг уншаад MaterialApp-ийн сонгосон темаг шинэчилнэ.
     builder: (context, model, _) => MaterialApp(
       title: 'HikeMate',
       debugShowCheckedModeBanner: false,
@@ -121,8 +137,10 @@ class HikeMateApp extends StatelessWidget {
 }
 
 class AuthGate extends StatelessWidget {
+  // Session restore-оос бұрын login-ды ерте салмау үшін auth loading шешімін бір жерде басқарады.
   const AuthGate({super.key});
   @override
+  // Сессия тексеріліп жатқанда жүктеу көрсетіп, содан кейін Login не HomeShell таңдайды.
   Widget build(BuildContext context) => Consumer<AuthModel>(
     builder: (context, auth, _) {
       if (auth.loading) {
@@ -134,24 +152,28 @@ class AuthGate extends StatelessWidget {
 }
 
 class LoginScreen extends StatefulWidget {
+  // Form-ның контроллерлері мен пароль көріну күйі өзгеретіндіктен экран stateful.
   const LoginScreen({super.key});
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  // GlobalKey өрістерді тексеруге, екі контроллер мәтінді login шақыруына беруге қолданылады.
   final form = GlobalKey<FormState>();
   final email = TextEditingController(text: 'hiker@example.com');
   final password = TextEditingController(text: 'hike123');
   bool visible = false;
   @override
   void dispose() {
+    // TextEditingController-лерді босатып, экраннан кейін listener қалдырмау керек.
     email.dispose();
     password.dispose();
     super.dispose();
   }
 
   @override
+  // Форма demo credentials-ті AuthModel-ге береді; тек репозиторий олардың дұрыстығын шешеді.
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
       child: Center(
@@ -228,6 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             onPressed: auth.submitting
                                 ? null
                                 : () {
+                                    // Әр өріс validator-дан өтпесе auth repository шақырылмайды.
                                     if (form.currentState?.validate() ??
                                         false) {
                                       auth.login(email.text, password.text);
@@ -263,8 +286,10 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  // index төменгі навигациядағы үш бөлімнің қайсысын белсенді көрсететінін белгілейді.
   int index = 0;
   @override
+  // IndexedStack үш негізгі бөлімді сақтап, төменгі NavigationBar арқылы белсенді экранды ауыстырады.
   Widget build(BuildContext context) => Scaffold(
     body: IndexedStack(
       index: index,

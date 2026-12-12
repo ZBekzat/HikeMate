@@ -17,6 +17,7 @@ import 'package:hike_mate/features/trips/screens/trips_screen.dart';
 import 'package:hike_mate/main.dart';
 
 class PendingTokenStore implements AuthTokenStore {
+  // Қалпына келтіруді тест аяқтағанша ұстап, Login-нің ерте жыпылықтамауын тексеруге қолданылады.
   final Completer<String?> token = Completer<String?>();
   @override
   Future<String?> read() => token.future;
@@ -26,6 +27,7 @@ class PendingTokenStore implements AuthTokenStore {
   Future<void> clear() async {}
 }
 
+// Widget tree production Provider құрылымын сақтайды, бірақ тест сыртқы API-лерді іске қоспайды.
 Widget testApp({
   required Widget child,
   required AuthModel auth,
@@ -50,6 +52,7 @@ Widget testApp({
 );
 
 void main() {
+  // AuthGate тесттері сессия жоқ және restore аяқталмаған екі бастапқы сценарийді салыстырады.
   testWidgets('auth gate presents login when no session exists', (
     tester,
   ) async {
@@ -89,6 +92,7 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
+  // Ені шектен асқанда каталог екі карточкалы GridView болуы керек.
   testWidgets('trails screen adapts to wide layout', (tester) async {
     tester.view.physicalSize = const Size(900, 900);
     tester.view.devicePixelRatio = 1;
@@ -103,6 +107,7 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
+  // Телефон енінде бір баған қолдану карточка мәтіндерінің қысылуын азайтады.
   testWidgets('trails screen uses one column below 600 pixels', (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
@@ -117,6 +122,7 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
+  // Сапарлар тізімі кең layout-та grid нұсқасын таңдайды.
   testWidgets('my trips screen adapts to wide layout', (tester) async {
     tester.view.physicalSize = const Size(900, 900);
     tester.view.devicePixelRatio = 1;
@@ -165,6 +171,7 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
+  // Қауіпті әрекет батырмасы бірден жоймай, растау dialog-ын ашады.
   testWidgets('trip deletion asks for confirmation', (tester) async {
     tester.view.physicalSize = const Size(420, 900);
     tester.view.devicePixelRatio = 1;
@@ -193,6 +200,7 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 
+  // Екі fake repository бір сапар мен оның бағытын detail экранда байланыстыратынын тексереді.
   testWidgets('trip details displays its joined trail', (tester) async {
     final auth = AuthModel(FakeAuthRepository(MemoryTokenStore()));
     await tester.pumpWidget(
@@ -234,6 +242,7 @@ void main() {
     expect(find.text('Trail no longer in catalogue.'), findsOneWidget);
   });
 
+  // Қажетті маршрут таңдалмаса Form validator сақтау әрекетін тоқтатуы тиіс.
   testWidgets('trip form validates trail field', (tester) async {
     final auth = AuthModel(FakeAuthRepository(MemoryTokenStore()));
     final trips = TripsModel(FakeTripRepository(initial: []));

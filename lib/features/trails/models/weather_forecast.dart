@@ -1,23 +1,31 @@
 import 'package:flutter/material.dart';
 
+// API-ден келген мән сан болмаса немесе шекті болса, өрісті бос қалдырады.
 double? _number(Object? value) {
+  // API кейде мәнді бермеуі немесе non-finite сан қайтаруы мүмкін; UI үшін мұндай мән жарамсыз.
   if (value is! num) return null;
   final result = value.toDouble();
   return result.isFinite ? result : null;
 }
 
+// WMO коды мен ықтималдық бүтін санға айналады; басқа тип бос мәнге түседі.
 int? _integer(Object? value) =>
     value is num && value.toDouble().isFinite ? value.toInt() : null;
 
+// ISO 8601 мәтіні жарамсыз болса, күнді парсинг қатесімен бүкіл болжамды құлатпайды.
 DateTime? _date(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
 
+// Сағаттық және күндік тізімдерде бірдей индекс бойынша өріс мәнін қауіпсіз алады.
 Object? _at(Map<String, Object?> values, String key, int index) {
+  // Бір сағаттық баған қысқа болса, RangeError орнына тек сол өріс null болады.
   final list = values[key];
   return list is List && index < list.length ? list[index] : null;
 }
 
+// Open-Meteo жауабындағы ағымдағы ауа райын қолданбаға ыңғайлы өрістерге жинайды.
 class CurrentWeather {
+  // Қазіргі бақылау мен Open-Meteo-ның measured fields мәндерін сақтайтын immutable жазба.
   const CurrentWeather({
     this.time,
     this.temperatureC,
@@ -30,6 +38,7 @@ class CurrentWeather {
     this.windDirectionDegrees,
     this.windGustsKmh,
   });
+  // Уақыт пен физикалық көрсеткіштер сервер жауабында болмауы мүмкін.
   final DateTime? time;
   final double? temperatureC,
       apparentTemperatureC,
@@ -39,6 +48,7 @@ class CurrentWeather {
       windGustsKmh;
   final int? relativeHumidity, weatherCode;
   final bool? isDay;
+  // API snake_case кілттерін экранда қолданылатын типтелген Dart өрістеріне көшіреді.
   factory CurrentWeather.fromJson(Map<String, Object?> json) => CurrentWeather(
     time: _date(json['time']),
     temperatureC: _number(json['temperature_2m']),
@@ -55,7 +65,9 @@ class CurrentWeather {
   );
 }
 
+// Бір сағатқа арналған болжам мәндерін сақтайды.
 class HourlyWeather {
+  // Бір сағаттық қатардағы жауын, температура, қар және жел мәндерін топтайды.
   const HourlyWeather({
     this.time,
     this.temperatureC,
@@ -66,6 +78,7 @@ class HourlyWeather {
     this.windGustsKmh,
     this.snowfallCm,
   });
+  // Тізім бағандары бөлек келетіндіктен әр сағаттың өрістері тәуелсіз nullable.
   final DateTime? time;
   final double? temperatureC,
       precipitationMm,
@@ -75,7 +88,9 @@ class HourlyWeather {
   final int? precipitationProbability, weatherCode;
 }
 
+// Бір күнге арналған температура, жауын-шашын, жел және күн шығу/батуын сақтайды.
 class DailyWeather {
+  // Күн бойынша минимум/максимумды және күннің шығуы мен бату уақытын береді.
   const DailyWeather({
     this.date,
     this.weatherCode,
@@ -86,12 +101,15 @@ class DailyWeather {
     this.sunrise,
     this.sunset,
   });
+  // Күн датасы мен жарық уақыты ISO жолынан оқылады, қате форматта null болады.
   final DateTime? date, sunrise, sunset;
   final int? weatherCode, precipitationProbabilityMax;
   final double? temperatureMaxC, temperatureMinC, windSpeedMaxKmh;
 }
 
+// Бір орынға арналған ағымдағы, сағаттық және күндік болжамның ортақ моделі.
 class WeatherForecast {
+  // Бір географиялық сұраудың толық нәтижесі; модель ағымдағы және екі уақыт масштабын біріктіреді.
   const WeatherForecast({
     required this.latitude,
     required this.longitude,
@@ -103,15 +121,18 @@ class WeatherForecast {
     required this.retrievedAt,
     this.isDemo = false,
   });
+  // API нақтылау үшін қайтарған координаттар; олар сұралған орынмен шамалас болады.
   final double latitude, longitude;
   final double? elevationM;
   final String? timezone;
   final CurrentWeather? current;
+  // Тізімдер өзгертілмейтін етіп parser соңында бекітіледі.
   final List<HourlyWeather> hourly;
   final List<DailyWeather> daily;
   final DateTime retrievedAt;
   final bool isDemo;
 
+  // JSON массивтерін индекс бойынша оқып, жетіспейтін не қате сандарды null ретінде қалдырады.
   factory WeatherForecast.fromJson(
     Map<String, Object?> json, {
     required double requestedLatitude,
@@ -119,14 +140,17 @@ class WeatherForecast {
     required DateTime retrievedAt,
     bool isDemo = false,
   }) {
+    // Бөлімдер Map болмаса, тиісінше бос/жоқ күй қалдыру үшін алдымен құрылымын ажыратады.
     final currentJson = json['current'];
     final hourlyJson = json['hourly'];
     final dailyJson = json['daily'];
     final hourly = <HourlyWeather>[];
     if (hourlyJson is Map<String, Object?>) {
+      // Уақыт тізімі негізгі ұзындық; уақыт жоқ болса, қолда бар ең ұзын бағанға дейін оқиды.
       final times = hourlyJson['time'];
       final count = times is List ? times.length : _longest(hourlyJson.values);
       for (var i = 0; i < count; i++) {
+        // Бір индекс бір сағатты білдіреді; жетіспейтін баған _at арқылы null болып қалады.
         hourly.add(
           HourlyWeather(
             time: _date(_at(hourlyJson, 'time', i)),
@@ -145,9 +169,11 @@ class WeatherForecast {
     }
     final daily = <DailyWeather>[];
     if (dailyJson is Map<String, Object?>) {
+      // Күндік бағандар да жеке келуі мүмкін, сондықтан жоғарыдағыдай қауіпсіз индекс қолданылады.
       final times = dailyJson['time'];
       final count = times is List ? times.length : _longest(dailyJson.values);
       for (var i = 0; i < count; i++) {
+        // Әр күнге бір ғана DailyWeather жазбасын жинайды.
         daily.add(
           DailyWeather(
             date: _date(_at(dailyJson, 'time', i)),
@@ -164,6 +190,7 @@ class WeatherForecast {
         );
       }
     }
+    // API координат не elevation қайтармаса, сұраған орынның координаттары жоғалмайды.
     final lat = _number(json['latitude']) ?? requestedLatitude;
     final lon = _number(json['longitude']) ?? requestedLongitude;
     return WeatherForecast(
@@ -182,12 +209,15 @@ class WeatherForecast {
   }
 }
 
+// Уақыт массиві болмаса, сағаттық не күндік деректердің ең ұзын тізімін табады.
 int _longest(Iterable<Object?> values) => values.whereType<List>().fold(
   0,
   (n, list) => list.length > n ? list.length : n,
 );
 
+// Open-Meteo WMO кодтарын экранда көрсетілетін мәтін мен Material иконкасына сәйкестендіреді.
 abstract final class WeatherCode {
+  // API коды топталған шарттарға сай қысқа атау береді; танылмаған код ашық белгіге айналады.
   static String description(int? code) => switch (code) {
     0 => 'Clear sky',
     1 => 'Mainly clear',
@@ -219,6 +249,7 @@ abstract final class WeatherCode {
     99 => 'Thunderstorm with heavy hail',
     _ => 'Unknown conditions',
   };
+  // Иконка ауа райының түрін көрсетеді, ал ашық күннің түнгі нұсқасы isDay арқылы таңдалады.
   static IconData icon(int? code, {bool? isDay}) => switch (code) {
     0 => isDay == false ? Icons.nightlight_round : Icons.wb_sunny_outlined,
     1 || 2 => Icons.cloud_queue,

@@ -1,3 +1,4 @@
+// Желі мен сервер мәселелерін нақты түрлерге бөліп, репозиторийлерге бірдей error handling береді.
 sealed class ApiException implements Exception {
   const ApiException(this.message);
   final String message;

@@ -18,6 +18,7 @@ import 'package:hike_mate/features/trips/data/fake_trip_repository.dart';
 import 'package:hike_mate/features/trips/state/trips_model.dart';
 
 class _TrailRepository implements TrailRepository {
+  // Trails UI тестіне іздеу, loading және қатені қолдан жасалған repository береді.
   _TrailRepository({this.failure, this.pending});
   final Object? failure;
   final Completer<List<Trail>>? pending;
@@ -58,6 +59,7 @@ class _RetryTrailRepository implements TrailRepository {
 }
 
 class _GeometryTrailRepository implements TrailRepository {
+  // ID lookup-ты бақылап, detail hydration-ның аяқталу сәтін тестке басқартады.
   _GeometryTrailRepository({this.pendingDetail, this.failure});
   final Completer<Trail?>? pendingDetail;
   final Object? failure;
@@ -109,6 +111,7 @@ Widget _mapApp(Trail trail) => MaterialApp(
   home: Scaffold(body: TrailMapView(trail: trail, showTiles: false)),
 );
 
+// Test tree production Provider құрылымын сақтайды, ал барлық repository сыртқы желісіз жұмыс істейді.
 Widget _detailsApp(Trail trail, TrailRepository repository) => MultiProvider(
   providers: [
     Provider<WeatherRepository>.value(value: const FakeWeatherRepository()),
@@ -126,6 +129,7 @@ Widget _detailsApp(Trail trail, TrailRepository repository) => MultiProvider(
 );
 
 void main() {
+  // Бұл тест файл map қабаттарын, detail hydration және responsive Trails UI сценарийлерін тексереді.
   testWidgets('route map draws its actual polyline geometry', (tester) async {
     final trail = _trail(
       segments: const [
@@ -141,6 +145,7 @@ void main() {
     expect(layer.polylines.single.points.last.latitude, 43.02);
   });
 
+  // Белгісіз аралықты жалғамай, әр сегментке жеке Polyline жасалады.
   testWidgets('disconnected route segments render as separate polylines', (
     tester,
   ) async {
@@ -159,6 +164,7 @@ void main() {
     expect(layer.polylines.last.points.first.latitude, 43.04);
   });
 
+  // Геометриясыз search way дәл OSM ID арқылы жүктеліп, шыққан сегменттер картаға беріледі.
   testWidgets('search way hydrates exact ID geometry and renders segments', (
     tester,
   ) async {
@@ -201,10 +207,12 @@ void main() {
     expect(layer.polylines.last.points.last.latitude, 43.13);
 
     // Rebuilding the screen must not start another detail lookup.
+    // Экран қайта салынса да, бір Trail үшін екінші detail сұрауы басталмайды.
     await tester.pumpWidget(_detailsApp(searchResult, repository));
     expect(repository.requestedIds, ['osm:way:1104366198']);
   });
 
+  // Search жауабында геометрия бар болса detail lookup қайталанбауы керек.
   testWidgets('way that already has geometry does not fetch it again', (
     tester,
   ) async {
@@ -224,6 +232,7 @@ void main() {
     expect(find.byType(PolylineLayer), findsOneWidget);
   });
 
+  // Curated pin OSM way болмағандықтан желілік геометрия толықтыруына түспейді.
   testWidgets('curated destination does not request route geometry', (
     tester,
   ) async {
@@ -271,6 +280,7 @@ void main() {
     expect(find.byType(PolylineLayer), findsNothing);
   });
 
+  // Картада © OpenStreetMap contributors жазуы тұрақты көрініп тұрады.
   testWidgets('map keeps visible OpenStreetMap attribution', (tester) async {
     await tester.pumpWidget(_mapApp(FakeTrailRepository.destinations.first));
 
@@ -360,6 +370,7 @@ void main() {
     expect(find.byType(Image), findsNothing);
   });
 
+  // Суретсіз карточкалар телефон мен кең экранда өлшемге сай орналасады.
   testWidgets('destination cards fit narrow and wide layouts without images', (
     tester,
   ) async {
@@ -502,6 +513,7 @@ void main() {
     },
   );
 
+  // Бір UI тест модельдің loading/error/empty/data күйлерін экран компоненттерімен тексереді.
   testWidgets('trails list displays loading, error, empty and data states', (
     tester,
   ) async {

@@ -3,9 +3,13 @@ import 'package:flutter/foundation.dart';
 import '../data/auth_repository.dart';
 import '../models/app_user.dart';
 
+// Логин, сессияны қалпына келтіру және шығу күйлерін басқаратын Provider моделі.
+// ChangeNotifier арқылы AuthGate пен профиль экрандары жаңартуды алады.
 class AuthModel extends ChangeNotifier {
+  // Репозиторийді инъекциялау тестте platform auth/storage плагинін қоспай ағынды тексеруге көмектеседі.
   AuthModel(this.repository);
   final AuthRepository repository;
+  // user null болса session жоқ; loading true тұрғанда AuthGate әлі шешім қабылдамайды.
   AppUser? user;
   bool loading = true, submitting = false;
   String? error;
@@ -20,7 +24,9 @@ class AuthModel extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  // Сақталған demo сессияны асинхронды оқиды; loading аяқталғанша AuthGate Login көрсетпейді.
   Future<void> restore() async {
+    // Startup-та бір рет шақырылып, repository-де сақталған demo user бар-жоғын оқиды.
     loading = true;
     _notify();
     try {
@@ -34,7 +40,9 @@ class AuthModel extends ChangeNotifier {
     }
   }
 
+  // Repository-ге credentials береді, submitting күйін жаңартып, қатені экранға қайтарады.
   Future<bool> login(String email, String password) async {
+    // Қатар басылған login-ды шектеп, ағымдағы қатені жаңа әрекет алдында тазалайды.
     if (submitting) return false;
     submitting = true;
     error = null;
@@ -44,6 +52,7 @@ class AuthModel extends ChangeNotifier {
       if (_disposed) return true;
       return true;
     } catch (e) {
+      // Қате thrown күйде экранға кетпей, user-ге көрсету үшін model ішінде сақталады.
       error = e.toString();
       return false;
     } finally {
@@ -52,7 +61,9 @@ class AuthModel extends ChangeNotifier {
     }
   }
 
+  // Repository-ден сәтті шыққан соң ағымдағы user мәнін босатып, интерфейске хабарлайды.
   Future<void> logout() async {
+    // Сақтау қабаты токенді өшірмейінше user тазаланбайды; қате болса logout Future қате болып қалады.
     submitting = true;
     _notify();
     try {

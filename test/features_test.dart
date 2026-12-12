@@ -15,6 +15,7 @@ import 'package:hike_mate/features/account/data/fake_auth_repository.dart';
 import 'package:hike_mate/features/account/state/auth_model.dart';
 
 class PendingTrailRepository implements TrailRepository {
+  // Completer сұрауды тест өзі аяқтағанша күтіп, loading күйін уақытқа тәуелсіз тексереді.
   final Completer<List<Trail>> result = Completer<List<Trail>>();
   @override
   Future<List<Trail>> getTrails({String query = ''}) => result.future;
@@ -25,6 +26,7 @@ class PendingTrailRepository implements TrailRepository {
 }
 
 class QueryControlledTrailRepository implements TrailRepository {
+  // Әр query-дің жауап Completer-і және нақты start сигналы ескі/жаңа жауаптардың кезегін басқарады.
   final requests = <String, Completer<List<Trail>>>{};
   final requestStarted = <String, Completer<void>>{};
 
@@ -55,16 +57,20 @@ class BlockingAuthTokenStore implements AuthTokenStore {
 }
 
 void main() {
+  // Trails тобы каталог, локал іздеу, модель күйлері, геометрия JSON-ы және ескірген жауап қорғанысын тексереді.
   group('Trails', () {
+    // Fake repository желісіз болса да қолданатын тоғыз curated орынның тұрақтылығын бекітеді.
     test('fake catalogue has deterministic Almaty destinations', () async {
       final repo = FakeTrailRepository();
       expect((await repo.getTrails()).length, 9);
       expect((await repo.getTrails()).first.name, 'Kok-Zhailau Plateau');
     });
+    // Қазақша атау да балама іздеу мәтіні ретінде дұрыс элементті табуы керек.
     test('search returns matching trails', () async {
       final results = await FakeTrailRepository().getTrails(query: 'Кимасар');
       expect(results.single.id, 'almaty-kimasar');
     });
+    // Сәтті load соңында spinner тоқтап, каталог дерегі error-гүй қолжетімді болады.
     test('model loads data state', () async {
       final model = TrailsModel(FakeTrailRepository());
       await model.load();
@@ -72,6 +78,7 @@ void main() {
       expect(model.trails, hasLength(9));
       expect(model.error, isNull);
     });
+    // Басқарылатын Future жауап бермей тұрғанда loading=true болуын көрсетеді.
     test('model exposes loading while the request is pending', () async {
       final repository = PendingTrailRepository();
       final model = TrailsModel(repository);
@@ -81,6 +88,7 @@ void main() {
       await pending;
       expect(model.loading, isFalse);
     });
+    // Ескі repository шақыруы аяқталмайынша жаңасы басталмайды; кейін тек жаңа нәтиже күйге енеді.
     test(
       'new debounced search response cannot be overwritten by an old response',
       () async {
@@ -135,6 +143,7 @@ void main() {
       await model.load(search: 'no such destination');
       expect(model.trails, isEmpty);
     });
+    // JSON round-trip маршруттың бос геометриясын және nullable weather-ді жоғалтпайтынын тексереді.
     test('trail serializes geometry', () {
       final t = FakeTrailRepository.destinations.first;
       final decoded = Trail.fromJson(t.toJson());
@@ -142,6 +151,7 @@ void main() {
       expect(decoded.category, t.category);
       expect(decoded.weather, isNull);
     });
+    // Curated pin координаттарының дәлдігін, ID бірегейлігін және расталмаған track жоқтығын бекітеді.
     test(
       'catalogue pins have exact coordinates, unique ids, and no tracks',
       () {
@@ -168,7 +178,9 @@ void main() {
       },
     );
   });
+  // Trips тобы fake CRUD, detail-ге trail қосу, missing reference және модель күйін тексереді.
   group('Trips', () {
+    // Бір жазбаға create/read/update/delete қолданып, FakeTripRepository тізімге әсерін тексереді.
     test('fake repository create update delete', () async {
       final repo = FakeTripRepository(initial: []);
       final t = await repo.createTrip(
@@ -200,6 +212,7 @@ void main() {
         throwsA(isA<Exception>()),
       );
     });
+    // TripsModel репозиторий берген жаңа сапарды интерфейс тізіміне қосуы тиіс.
     test('model creates trip', () async {
       final model = TripsModel(FakeTripRepository(initial: []));
       await model.load();
@@ -226,6 +239,7 @@ void main() {
       await model.delete(model.trips.first.id);
       expect(model.trips, isEmpty);
     });
+    // Екі fake repository-ден trip.trailId-тай сәйкес Trail-ді жинайтынын тексереді.
     test('TripWithTrail repository composes the matching trail', () async {
       final repo = TripDetailRepository(
         FakeTripRepository(),
@@ -284,7 +298,9 @@ void main() {
       expect(model.error, contains('unavailable'));
     });
   });
+  // Account тобы demo login, persistent token абстракциясы, restore, logout және loading gate-ті тексереді.
   group('Account', () {
+    // MemoryTokenStore platform plugin-сіз login-нен кейін токен жазылғанын тексеруге мүмкіндік береді.
     test('valid login persists a session', () async {
       final store = MemoryTokenStore();
       final repo = FakeAuthRepository(store);
@@ -306,6 +322,7 @@ void main() {
       await model.restore();
       expect(model.user?.email, 'hiker@example.com');
     });
+    // Бірдей store-ды жаңа модельге беру қолданба процессі қайта қосылғанын имитациялайды.
     test(
       'new model restores a session persisted by a previous login',
       () async {
@@ -327,6 +344,7 @@ void main() {
       expect(model.user, isNull);
       expect(await store.read(), isNull);
     });
+    // Logout-тан кейін қайта жасалған модель бос қоймада authenticated күйді таппауы керек.
     test('a new model does not restore a session after logout', () async {
       final store = MemoryTokenStore();
       final firstModel = AuthModel(FakeAuthRepository(store));

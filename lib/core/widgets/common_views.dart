@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
+// Қайта қолданылатын көлденең таңдау чиптері; таңдауды иесіне callback арқылы хабарлайды.
 class FilterRow extends StatelessWidget {
+  // FilterRow таңдауды өзі сақтамайды: мән мен callback иелік ететін экранда қалады.
   const FilterRow({
     required this.values,
     required this.selected,
     required this.onSelect,
     super.key,
   });
+  // values ретін UI тәртібі, selected ағымдағы таңдау, onSelect өзгеріс иесіне беріледі.
   final List<String> values;
   final String selected;
   final ValueChanged<String> onSelect;
@@ -23,6 +26,7 @@ class FilterRow extends StatelessWidget {
               child: ChoiceChip(
                 label: Text(value),
                 selected: selected == value,
+                // ChoiceChip callback boolean-ы қолданылмайды, әр басылған чиптің мәні жіберіледі.
                 onSelected: (_) => onSelect(value),
               ),
             ),
@@ -32,9 +36,12 @@ class FilterRow extends StatelessWidget {
   );
 }
 
+// Қате мәтіні мен қайталау әрекетін экрандарда біркелкі көрсетеді.
 class ErrorPanel extends StatelessWidget {
+  // Бірдей retry үлгісі қай feature-де error шықса да интерфейсті таныс етеді.
   const ErrorPanel({required this.message, required this.retry, super.key});
   final String message;
+  // Async callback Future қайтарады, бірақ Flutter батырмасы оны await етпей іске қосады.
   final Future<void> Function() retry;
   @override
   Widget build(BuildContext context) => Center(
@@ -54,7 +61,9 @@ class ErrorPanel extends StatelessWidget {
   );
 }
 
+// Нәтиже жоқ кезде түсіндірме және әрекет батырмасын ортақ түрде көрсетеді.
 class EmptyPanel extends StatelessWidget {
+  // Нәтиже жоқ кездегі белгі, түсіндірме және таңдау әрекетін қайта қолданылатын компонент етеді.
   const EmptyPanel({
     required this.message,
     required this.action,
@@ -64,6 +73,7 @@ class EmptyPanel extends StatelessWidget {
   });
   final String message, action;
   final VoidCallback onPressed;
+  // Сақтау жүріп жатса әрекетті өшіріп, қайталанған navigation/CRUD басталуын тежейді.
   final bool enabled;
   @override
   Widget build(BuildContext context) => Center(

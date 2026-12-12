@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 final _body = <String, Object?>{
+  // Бір fixture сервер жауабының current/hourly/daily бөлімдерін қайта қолдануға береді.
   'latitude': 43.14,
   'longitude': 77.00,
   'elevation': 2250,
@@ -53,6 +54,7 @@ final _body = <String, Object?>{
 };
 
 class _MemorySecureStore extends SecureStore {
+  // API test secure-storage platform channel-ін шақырмайды; token store орнына жадтағы stub қолданылады.
   String? token;
   @override
   Future<String?> readToken() async => token;
@@ -62,6 +64,7 @@ class _MemorySecureStore extends SecureStore {
   Future<void> deleteToken() async => token = null;
 }
 
+// MockClient сұранысты ұстап, жауапты толық бақылауға мүмкіндік береді; интернет талап етілмейді.
 OpenMeteoWeatherRepository _repo(
   Future<http.Response> Function(http.Request) handler,
 ) => OpenMeteoWeatherRepository(
@@ -90,6 +93,7 @@ Trail _trail(double lat, double lon) => Trail(
 );
 
 class _FakeRepo implements WeatherRepository {
+  // Санауыш пен Completer модельдің loading, retry және біріктірілген сұрауын детерминдік етеді.
   int calls = 0;
   Completer<WeatherForecast>? completer;
   Object? failure;
@@ -113,6 +117,7 @@ class _FakeRepo implements WeatherRepository {
 }
 
 class _RacingRepo implements WeatherRepository {
+  // Екі координатқа бөлек Future беру stale response ретін әдейі өзгертеді.
   final first = Completer<WeatherForecast>();
   final second = Completer<WeatherForecast>();
   @override
@@ -123,6 +128,7 @@ class _RacingRepo implements WeatherRepository {
 }
 
 void main() {
+  // Алғашқы тесттер HTTP пішімін/жауап парсингін, дара тесттер error mapping пен WMO сәйкестігін тексереді.
   test('forecast request uses endpoint, coordinates, variables, timezone and units', () async {
     final repo = _repo((request) async {
       expect(request.method, 'GET');
@@ -160,6 +166,7 @@ void main() {
     expect(result.elevationM, 2250);
   });
 
+  // Әр API бағаны бөлек ұзындықта келгенде parser бос орындарға null беріп, істемей қалмауы тиіс.
   test('missing variables and uneven arrays remain safely nullable', () async {
     final result = await _repo(
       (_) async => _json({
@@ -193,6 +200,7 @@ void main() {
     expect(forecast.current?.windSpeedKmh, isNull);
   });
 
+  // Контент қате болса HTTP клиентінің домендік қатесі жоғарғы қабатқа беріледі.
   test('malformed JSON becomes BadResponseException', () async {
     await expectLater(
       _repo((_) async => http.Response('{bad', 200))
@@ -241,6 +249,7 @@ void main() {
     );
   });
 
+  // WMO кестесінің танылған кодының әрқайсысы қауіпсіз жазу мен белгіше қайтаратынын тексереді.
   final descriptions = <int, String>{
     0: 'Clear sky',
     1: 'Mainly clear',
@@ -283,6 +292,7 @@ void main() {
     expect(WeatherCode.icon(123), isNotNull);
   });
 
+  // Completer арқылы жауапты кідіртіп, ChangeNotifier моделінің loading-тен data-ға өтуін бақылайды.
   test('model exposes loading and successful state', () async {
     final repository = _FakeRepo()..completer = Completer<WeatherForecast>();
     final model = TrailWeatherModel(repository);
@@ -313,6 +323,7 @@ void main() {
     model.dispose();
   });
 
+  // Бірдей орынға екі load бір API сұрауын бөлісуі керек.
   test('concurrent same destination requests are deduplicated', () async {
     final repository = _FakeRepo()..completer = Completer<WeatherForecast>();
     final model = TrailWeatherModel(repository);
@@ -331,6 +342,7 @@ void main() {
     model.dispose();
   });
 
+  // Модель instance-і қайта құрылса да статикалық 20 минуттық cache нәтижені сақтайды.
   test('successful response is cached for a second model', () async {
     final repository = _FakeRepo();
     final first = TrailWeatherModel(repository);
@@ -354,6 +366,7 @@ void main() {
     model.dispose();
   });
 
+  // Жаңа таңдау бірінші аяқталған сценарийде ескі Future кейін келіп нәтижені ауыстырмауы тексеріледі.
   test('stale response does not overwrite newer selection', () async {
     final repository = _RacingRepo();
     final model = TrailWeatherModel(repository);
